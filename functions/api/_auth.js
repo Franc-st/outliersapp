@@ -1,5 +1,5 @@
 const TOKEN_TTL_SECONDS = 60 * 60 * 24 * 30;
-const PBKDF2_ITERATIONS = 120000;
+const PBKDF2_ITERATIONS = 100000;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
