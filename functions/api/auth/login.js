@@ -2,7 +2,7 @@ import { getConfig, getUserByEmail, hashPassword, json, normalizeEmail, publicUs
 
 export async function onRequestPost(context) {
   try {
-    const { sheetsUrl, authSecret } = getConfig(context.env);
+    const { sheetsUrl, authSecret } = getConfig(context);
     const body = await context.request.json();
     const email = normalizeEmail(body.email);
     const password = String(body.password || "");

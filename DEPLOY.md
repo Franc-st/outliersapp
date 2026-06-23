@@ -6,7 +6,6 @@ Publica esta carpeta como raiz del proyecto en Cloudflare Pages.
 
 Variables de entorno requeridas:
 
-- `HISTORY_SHEETS_URL`: URL del Web App de Google Apps Script que viene en `apps-script/code.gs`.
 - `AUTH_SECRET`: secreto largo para firmar sesiones. Usa un valor aleatorio de 32+ caracteres.
 
 ## Google Apps Script
@@ -16,7 +15,14 @@ Variables de entorno requeridas:
 3. Pega el contenido de `apps-script/code.gs`.
 4. Despliega como Web App.
 5. Configura acceso como "cualquiera" y ejecucion como propietario.
-6. Copia la URL `/exec` en `HISTORY_SHEETS_URL`.
+6. Copia la URL `/exec` en la pantalla de Ajustes de la app, en el campo `URL de Sheets / Apps Script`.
+
+## Ajustes de la app
+
+Cada usuario configura desde la interfaz:
+
+- `URL de Sheets / Apps Script`: la URL `/exec` de su propio Web App.
+- `YouTube Data API v3 Key`: su propia clave para ejecutar búsquedas.
 
 ## Cuentas
 

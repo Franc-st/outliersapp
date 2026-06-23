@@ -11,10 +11,13 @@ export function json(obj, status = 200) {
   });
 }
 
-export function getConfig(env) {
-  const sheetsUrl = env?.HISTORY_SHEETS_URL;
+export function getConfig(context = {}) {
+  const env = context?.env || context || {};
+  const request = context?.request;
+  const headerSheetsUrl = String(request?.headers?.get("X-History-Sheets-Url") || "").trim();
+  const sheetsUrl = headerSheetsUrl || env?.HISTORY_SHEETS_URL || "";
   const authSecret = env?.AUTH_SECRET;
-  if (!sheetsUrl) throw new Error("Falta configurar HISTORY_SHEETS_URL en Cloudflare.");
+  if (!sheetsUrl) throw new Error("Falta configurar la URL de Sheets.");
   if (!authSecret) throw new Error("Falta configurar AUTH_SECRET en Cloudflare.");
   return { sheetsUrl, authSecret };
 }
@@ -137,7 +140,7 @@ export async function saveUser(sheetsUrl, user) {
 }
 
 export async function requireUser(context) {
-  const { authSecret } = getConfig(context.env);
+  const { authSecret } = getConfig(context);
   const header = context.request.headers.get("Authorization") || "";
   const token = header.startsWith("Bearer ") ? header.slice(7) : "";
   const session = await verifyToken(token, authSecret);

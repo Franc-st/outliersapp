@@ -20,6 +20,7 @@ const ROUND_SCAN_HINT = 100;
 const DAILY_QUOTA = 10000;
 const SESSION_KEY = "outliers_session";
 const USER_KEY = "outliers_user";
+const HISTORY_SHEETS_KEY = "history_sheets_url";
 const HISTORY_RESULTS_CAP = 80;
 
 const numberFmt = new Intl.NumberFormat("es-ES");
@@ -27,6 +28,7 @@ const PUB_LABELS = { "7": "1 sem", "30": "1 mes", "90": "3 meses", "180": "6 mes
 
 const state = {
   apiKey: localStorage.getItem("yt_api_key") || "",
+  historySheetsUrl: localStorage.getItem(HISTORY_SHEETS_KEY) || "",
   sessionToken: localStorage.getItem(SESSION_KEY) || "",
   user: readStoredUser(),
   historyLoaded: false,
@@ -64,6 +66,13 @@ const els = {
   apiKeySaved: document.getElementById("apiKeySaved"),
   apiKeyMasked: document.getElementById("apiKeyMasked"),
   editKeyBtn: document.getElementById("editKeyBtn"),
+  historyUrlRow: document.getElementById("historyUrlRow"),
+  historyUrl: document.getElementById("historyUrl"),
+  saveHistoryUrlBtn: document.getElementById("saveHistoryUrlBtn"),
+  historyUrlStatus: document.getElementById("historyUrlStatus"),
+  historyUrlSaved: document.getElementById("historyUrlSaved"),
+  historyUrlMasked: document.getElementById("historyUrlMasked"),
+  editHistoryUrlBtn: document.getElementById("editHistoryUrlBtn"),
   authStatus: document.getElementById("authStatus"),
   loginEmail: document.getElementById("loginEmail"),
   loginPassword: document.getElementById("loginPassword"),
@@ -143,6 +152,7 @@ function renderQuota() {
 async function callApi(path, payload = {}, options = {}) {
   const headers = { "Content-Type": "application/json" };
   if (state.sessionToken && options.auth !== false) headers.Authorization = `Bearer ${state.sessionToken}`;
+  if (state.historySheetsUrl) headers["X-History-Sheets-Url"] = state.historySheetsUrl;
   const res = await fetch(path, {
     method: options.method || "POST",
     headers,
@@ -226,6 +236,16 @@ function setHint(el, msg, type) {
   el.className = "hint" + (type ? ` ${type}` : "");
 }
 
+function compactUrl(url) {
+  if (!url) return "";
+  try {
+    const parsed = new URL(url);
+    return `${parsed.origin}${parsed.pathname.length > 24 ? `${parsed.pathname.slice(0, 24)}…` : parsed.pathname}`;
+  } catch {
+    return maskSecret(url, 8);
+  }
+}
+
 function maskSecret(str, visible = 4) {
   if (!str) return "";
   if (str.length <= visible) return "•".repeat(str.length);
@@ -253,12 +273,27 @@ function renderKeyState() {
   }
 }
 
+function renderHistoryUrlState() {
+  if (state.historySheetsUrl) {
+    els.historyUrlRow.classList.add("hidden");
+    els.historyUrlSaved.classList.remove("hidden");
+    els.historyUrlMasked.textContent = compactUrl(state.historySheetsUrl);
+  } else {
+    els.historyUrlRow.classList.remove("hidden");
+    els.historyUrlSaved.classList.add("hidden");
+  }
+}
+
 function renderAuthState() {
   const signedIn = !!state.user;
   els.authForms.classList.toggle("hidden", signedIn);
   els.authSignedIn.classList.toggle("hidden", !signedIn);
   els.authUserName.textContent = signedIn ? `${state.user.name || state.user.email} (${state.user.email})` : "";
-  els.authStatus.textContent = signedIn ? "Sesion activa. El historial se guarda en tu cuenta." : "Inicia sesion para guardar y recuperar tu historial.";
+  if (!state.historySheetsUrl) {
+    els.authStatus.textContent = "Configura la URL de Sheets para poder crear cuentas y guardar historial.";
+  } else {
+    els.authStatus.textContent = signedIn ? "Sesion activa. El historial se guarda en tu cuenta." : "Inicia sesion para guardar y recuperar tu historial.";
+  }
   els.clearHistoryBtn.disabled = !signedIn;
   renderHistory();
 }
@@ -286,6 +321,10 @@ async function bootstrapAccount() {
     renderAuthState();
     return;
   }
+  if (!state.historySheetsUrl) {
+    renderAuthState();
+    return;
+  }
   try {
     const data = await callApi(API.me, {}, { method: "GET" });
     state.user = data.user;
@@ -299,6 +338,7 @@ async function bootstrapAccount() {
 
 async function authLogin() {
   try {
+    if (!state.historySheetsUrl) return setHint(els.authStatus, "Pega primero la URL de Sheets en Ajustes.", "err");
     const email = els.loginEmail.value.trim();
     const password = els.loginPassword.value;
     const data = await callApi(API.login, { email, password }, { auth: false });
@@ -312,6 +352,7 @@ async function authLogin() {
 
 async function authRegister() {
   try {
+    if (!state.historySheetsUrl) return setHint(els.authStatus, "Pega primero la URL de Sheets en Ajustes.", "err");
     const name = els.registerName.value.trim();
     const email = els.registerEmail.value.trim();
     const password = els.registerPassword.value;
@@ -334,12 +375,32 @@ els.saveKeyBtn.addEventListener("click", () => {
   renderKeyState();
 });
 
+els.saveHistoryUrlBtn.addEventListener("click", () => {
+  const url = els.historyUrl.value.trim();
+  if (!url) return setHint(els.historyUrlStatus, "La URL no puede estar vacia.", "err");
+  state.historySheetsUrl = url;
+  localStorage.setItem(HISTORY_SHEETS_KEY, url);
+  els.historyUrl.value = "";
+  setHint(els.historyUrlStatus, "URL guardada correctamente.", "ok");
+  renderHistoryUrlState();
+  renderAuthState();
+  void bootstrapAccount();
+});
+
 els.editKeyBtn.addEventListener("click", () => {
   els.apiKeyRow.classList.remove("hidden");
   els.apiKeySaved.classList.add("hidden");
   els.apiKey.value = state.apiKey;
   els.apiKey.focus();
   setHint(els.keyStatus, "", "");
+});
+
+els.editHistoryUrlBtn.addEventListener("click", () => {
+  els.historyUrlRow.classList.remove("hidden");
+  els.historyUrlSaved.classList.add("hidden");
+  els.historyUrl.value = state.historySheetsUrl;
+  els.historyUrl.focus();
+  setHint(els.historyUrlStatus, "", "");
 });
 
 els.loginBtn.addEventListener("click", authLogin);
@@ -422,6 +483,12 @@ async function loadRemoteHistory() {
     renderHistory();
     return;
   }
+  if (!state.historySheetsUrl) {
+    historyGroups = [];
+    state.historyLoaded = false;
+    renderHistory();
+    return;
+  }
   const data = await callApi(API.history, {}, { method: "GET" });
   historyGroups = Array.isArray(data.groups) ? data.groups : [];
   state.historyLoaded = true;
@@ -430,6 +497,7 @@ async function loadRemoteHistory() {
 
 async function saveRemoteHistory() {
   if (!state.user) return;
+  if (!state.historySheetsUrl) return;
   await callApi(API.history, { groups: historyGroups });
 }
 
@@ -570,6 +638,10 @@ function renderHistory() {
     els.historyList.innerHTML = `<p class="history-empty">Inicia sesion para ver tu historial.</p>`;
     return;
   }
+  if (!state.historySheetsUrl) {
+    els.historyList.innerHTML = `<p class="history-empty">Configura la URL de Sheets en Ajustes para cargar el historial.</p>`;
+    return;
+  }
   if (!state.historyLoaded) {
     els.historyList.innerHTML = `<p class="history-empty">Cargando historial...</p>`;
     return;
@@ -625,7 +697,7 @@ function deleteHistoryGroup(id) {
 }
 
 async function clearAllHistory() {
-  if (!state.user || !confirm("Borrar todo el historial de tu cuenta?")) return;
+  if (!state.user || !state.historySheetsUrl || !confirm("Borrar todo el historial de tu cuenta?")) return;
   historyGroups = [];
   renderHistory();
   await callApi(API.history, {}, { method: "DELETE" });
@@ -669,6 +741,10 @@ async function startNewSearch() {
   if (!state.user) {
     activateTab("tabSettings");
     return setStatus("Inicia sesion para buscar y guardar historial.", true);
+  }
+  if (!state.historySheetsUrl) {
+    activateTab("tabSettings");
+    return setStatus("Configura la URL de Sheets en Ajustes.", true);
   }
   if (!state.apiKey) {
     activateTab("tabSettings");
@@ -768,6 +844,7 @@ function updateShowMore() {
 }
 
 async function fetchRelated(video) {
+  if (!state.historySheetsUrl) throw new Error("Configura la URL de Sheets en Ajustes.");
   const data = await callApi(API.related, {
     apiKey: state.apiKey,
     videoId: video.id,
@@ -853,6 +930,7 @@ function toggleLoading(isLoading) {
 }
 
 renderKeyState();
+renderHistoryUrlState();
 renderAuthState();
 syncDurationState();
 loadQuota();

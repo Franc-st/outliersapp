@@ -3,7 +3,7 @@ import { getConfig, historyKeyForUser, json, requireUser, sheetsGet, sheetsSet }
 export async function onRequestGet(context) {
   try {
     const user = await requireUser(context);
-    const { sheetsUrl } = getConfig(context.env);
+    const { sheetsUrl } = getConfig(context);
     const raw = await sheetsGet(sheetsUrl, historyKeyForUser(user.id));
     if (!raw) return json({ ok: true, groups: [] });
     const parsed = JSON.parse(raw);
@@ -16,7 +16,7 @@ export async function onRequestGet(context) {
 export async function onRequestPost(context) {
   try {
     const user = await requireUser(context);
-    const { sheetsUrl } = getConfig(context.env);
+    const { sheetsUrl } = getConfig(context);
     const body = await context.request.json();
     const groups = Array.isArray(body.groups) ? body.groups : [];
     await sheetsSet(sheetsUrl, historyKeyForUser(user.id), JSON.stringify({ updatedAt: new Date().toISOString(), groups }));
@@ -29,7 +29,7 @@ export async function onRequestPost(context) {
 export async function onRequestDelete(context) {
   try {
     const user = await requireUser(context);
-    const { sheetsUrl } = getConfig(context.env);
+    const { sheetsUrl } = getConfig(context);
     await sheetsSet(sheetsUrl, historyKeyForUser(user.id), JSON.stringify({ updatedAt: new Date().toISOString(), groups: [] }));
     return json({ ok: true });
   } catch (err) {

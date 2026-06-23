@@ -153,6 +153,19 @@
   <section id="tabSettings" class="tab-panel hidden">
     <div class="config-box">
       <div class="config-field">
+        <label>URL de Sheets / Apps Script <span class="req">*</span></label>
+        <div class="row" id="historyUrlRow">
+          <input type="url" id="historyUrl" placeholder="Pega aqui la URL /exec de tu Web App..." autocomplete="off" />
+          <button id="saveHistoryUrlBtn" type="button">Guardar</button>
+        </div>
+        <div class="saved-row hidden" id="historyUrlSaved">
+          <span class="saved-badge"><span class="check">✓</span> <span id="historyUrlMasked"></span></span>
+          <button class="ghost" id="editHistoryUrlBtn" type="button">Editar</button>
+        </div>
+        <small id="historyUrlStatus" class="hint"></small>
+      </div>
+
+      <div class="config-field">
         <label>Cuenta <span class="req">*</span></label>
         <small id="authStatus" class="hint"></small>
         <div id="authForms" class="auth-forms">
@@ -190,7 +203,7 @@
       </div>
 
       <p class="settings-note">
-        La base de historial se configura como variable privada en Cloudflare. El usuario solo necesita su cuenta y su API Key de YouTube.
+        Cada usuario pega su propia URL de Google Apps Script para guardar historial y cuentas. Cloudflare solo hospeda la app y el secreto interno.
       </p>
     </div>
   </section>

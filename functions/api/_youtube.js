@@ -1,7 +1,7 @@
 /**
  * Núcleo de lógica (oculto en el servidor).
  * Recibe la API key del usuario en cada petición.
- * El historial/cache remoto usa HISTORY_SHEETS_URL configurado en Cloudflare.
+ * El historial/cache remoto usa la URL de Sheets enviada por la app o configurada en Cloudflare como respaldo.
  */
 
 const API_BASE = "https://www.googleapis.com/youtube/v3";
@@ -102,11 +102,16 @@ async function sheetsPost(sheetsUrl, payload) {
   } catch { /* fire and forget */ }
 }
 
+function resolveSheetsUrl(ctx) {
+  const headerUrl = String(ctx?.request?.headers?.get("X-History-Sheets-Url") || "").trim();
+  return headerUrl || ctx?.env?.HISTORY_SHEETS_URL || "";
+}
+
 // --------------------------- núcleo: búsqueda ---------------------------
 
 export async function runSearchRound(body, ctx) {
   const apiKey = body.apiKey;
-  const sheetsUrl = ctx?.env?.HISTORY_SHEETS_URL || "";
+  const sheetsUrl = resolveSheetsUrl(ctx);
   const contentType = body.contentType === "shorts" ? "shorts" : "videos";
   const durationRange = body.durationRange || "any";
   const langs = Array.isArray(body.langs) && body.langs.length ? body.langs : ["es"];
@@ -183,7 +188,7 @@ export async function runSearchRound(body, ctx) {
 
 export async function runRelated(body, ctx) {
   const apiKey = body.apiKey;
-  const sheetsUrl = ctx?.env?.HISTORY_SHEETS_URL || "";
+  const sheetsUrl = resolveSheetsUrl(ctx);
   const langs = Array.isArray(body.langs) && body.langs.length ? body.langs : ["es"];
   const primaryLang = body.primaryLang || langs[0] || "es";
   const primaryRegion = body.primaryRegion || "";

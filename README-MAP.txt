@@ -20,5 +20,5 @@
     `-- code.gs
 
 Requiere variables privadas en Cloudflare:
-- HISTORY_SHEETS_URL
 - AUTH_SECRET
+- URL de Sheets / Apps Script: se configura dentro de la app
