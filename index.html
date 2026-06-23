@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OUTLIERSAPP</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="app-header">
+    <h1>OUTLIERSAPP</h1>
+    <p class="subtitle">Solo muestra <strong>Outliers</strong> por Tema.</p>
+    <div id="quota" class="quota">Cuota estimada hoy: 0 / 10.000</div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab-btn active" data-tab="tabSearch" type="button">Buscador</button>
+    <button class="tab-btn" data-tab="tabHistory" type="button">Historial</button>
+    <button class="tab-btn" data-tab="tabSettings" type="button">Ajustes</button>
+  </nav>
+
+  <section id="tabSearch" class="tab-panel">
+    <form id="searchForm" class="search-form">
+      <div class="search-bar">
+        <input type="text" id="query" placeholder="¿Qué quieres buscar?" autocomplete="off" required />
+        <button type="submit" id="searchBtn">Buscar</button>
+      </div>
+
+      <div class="filters">
+        <div class="filter">
+          <label for="contentType">Tipo <span class="req">*</span></label>
+          <select id="contentType" required>
+            <option value="videos" selected>Videos</option>
+            <option value="shorts">Shorts</option>
+          </select>
+        </div>
+
+        <div class="filter">
+          <label for="publishedFilter">Publicado hace <span class="req">*</span></label>
+          <select id="publishedFilter" required>
+            <option value="7">1 semana</option>
+            <option value="30">1 mes</option>
+            <option value="90" selected>3 meses</option>
+            <option value="180">6 meses</option>
+            <option value="365">1 año</option>
+            <option value="1825">5 años</option>
+            <option value="older">Más de 5 años</option>
+          </select>
+        </div>
+
+        <div class="filter">
+          <label for="durationRange">Duración (solo videos)</label>
+          <select id="durationRange">
+            <option value="any" selected>Cualquiera</option>
+            <option value="3-8">3 a 8 min</option>
+            <option value="8-15">8 a 15 min</option>
+            <option value="15-30">15 a 30 min</option>
+            <option value="30-60">30 a 60 min</option>
+            <option value="60-120">60 a 120 min</option>
+            <option value="120+">Más de 120 min</option>
+          </select>
+        </div>
+
+        <div class="filter">
+          <label for="minSubs">Mín. suscriptores</label>
+          <input type="number" id="minSubs" min="0" step="100" value="1000" placeholder="Ej: 1000" />
+        </div>
+
+        <div class="filter">
+          <label for="maxSubs">Máx. suscriptores</label>
+          <input type="number" id="maxSubs" min="0" step="100" placeholder="Ej: 100000" />
+        </div>
+
+        <div class="filter">
+          <label for="minViews">Mín. vistas</label>
+          <input type="number" id="minViews" min="0" step="1000" placeholder="Ej: 50000" />
+        </div>
+      </div>
+
+      <details class="lang-box" open>
+        <summary>Idiomas (predeterminado: Español de México · se excluye Hindi/India)</summary>
+        <div class="lang-groups">
+          <fieldset>
+            <legend>Principales</legend>
+            <label><input type="checkbox" class="lang-check" data-lang="es" data-region="MX" checked> Español (México)</label>
+            <label><input type="checkbox" class="lang-check" data-lang="en"> Inglés</label>
+            <label><input type="checkbox" class="lang-check" data-lang="es" data-region="ES"> Español (España)</label>
+          </fieldset>
+          <fieldset>
+            <legend>Europa · Tier 1</legend>
+            <label><input type="checkbox" class="lang-check" data-lang="de"> Alemán</label>
+            <label><input type="checkbox" class="lang-check" data-lang="fr"> Francés</label>
+            <label><input type="checkbox" class="lang-check" data-lang="nl"> Neerlandés</label>
+            <label><input type="checkbox" class="lang-check" data-lang="da"> Danés</label>
+            <label><input type="checkbox" class="lang-check" data-lang="no"> Noruego</label>
+            <label><input type="checkbox" class="lang-check" data-lang="sv"> Sueco</label>
+          </fieldset>
+          <fieldset>
+            <legend>Europa · Tier 2</legend>
+            <label><input type="checkbox" class="lang-check" data-lang="it"> Italiano</label>
+            <label><input type="checkbox" class="lang-check" data-lang="pt"> Portugués</label>
+            <label><input type="checkbox" class="lang-check" data-lang="pl"> Polaco</label>
+            <label><input type="checkbox" class="lang-check" data-lang="ro"> Rumano</label>
+            <label><input type="checkbox" class="lang-check" data-lang="el"> Griego</label>
+            <label><input type="checkbox" class="lang-check" data-lang="hu"> Húngaro</label>
+            <label><input type="checkbox" class="lang-check" data-lang="cs"> Checo</label>
+            <label><input type="checkbox" class="lang-check" data-lang="sk"> Eslovaco</label>
+            <label><input type="checkbox" class="lang-check" data-lang="hr"> Croata</label>
+            <label><input type="checkbox" class="lang-check" data-lang="et"> Estonio</label>
+          </fieldset>
+          <fieldset>
+            <legend>Asia / Oriente Medio · Tier 1</legend>
+            <label><input type="checkbox" class="lang-check" data-lang="ko"> Coreano</label>
+            <label><input type="checkbox" class="lang-check" data-lang="ja"> Japonés</label>
+            <label><input type="checkbox" class="lang-check" data-lang="zh"> Chino</label>
+            <label><input type="checkbox" class="lang-check" data-lang="ar"> Árabe</label>
+          </fieldset>
+        </div>
+      </details>
+    </form>
+
+    <div id="resultsHeader" class="results-header" hidden>
+      <span id="resultsCount" class="results-count"></span>
+      <div class="sort-control">
+        <label for="sortBy">Ordenar por</label>
+        <select id="sortBy">
+          <option value="ratio" selected>Mayor ratio</option>
+          <option value="views">Más vistas</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <main id="results" class="results"></main>
+
+    <div class="more-wrap">
+      <button id="showMoreBtn" class="show-more" type="button" hidden>Mostrar más</button>
+    </div>
+  </section>
+
+  <section id="tabHistory" class="tab-panel hidden">
+    <div class="history-head">
+      <h2>Búsquedas guardadas</h2>
+      <button id="clearHistoryBtn" class="ghost danger" type="button">Borrar todo</button>
+    </div>
+    <p class="settings-note">
+      Se guardan en tu cuenta la consulta, las versiones de filtros y los resultados obtenidos.
+      Cargar una búsqueda guardada <strong>no consume cuota</strong>.
+    </p>
+    <div id="historyList" class="history-list"></div>
+  </section>
+
+  <section id="tabSettings" class="tab-panel hidden">
+    <div class="config-box">
+      <div class="config-field">
+        <label>Cuenta <span class="req">*</span></label>
+        <small id="authStatus" class="hint"></small>
+        <div id="authForms" class="auth-forms">
+          <div class="auth-box">
+            <h3>Iniciar sesión</h3>
+            <input type="email" id="loginEmail" placeholder="Email" autocomplete="email" />
+            <input type="password" id="loginPassword" placeholder="Contraseña" autocomplete="current-password" />
+            <button id="loginBtn" type="button">Entrar</button>
+          </div>
+          <div class="auth-box">
+            <h3>Crear cuenta</h3>
+            <input type="text" id="registerName" placeholder="Nombre" autocomplete="name" />
+            <input type="email" id="registerEmail" placeholder="Email" autocomplete="email" />
+            <input type="password" id="registerPassword" placeholder="Contraseña" autocomplete="new-password" />
+            <button id="registerBtn" type="button">Crear cuenta</button>
+          </div>
+        </div>
+        <div class="saved-row hidden" id="authSignedIn">
+          <span class="saved-badge"><span class="check">✓</span> <span id="authUserName"></span></span>
+          <button class="ghost danger" id="logoutBtn" type="button">Salir</button>
+        </div>
+      </div>
+
+      <div class="config-field">
+        <label>YouTube Data API v3 Key <span class="req">*</span></label>
+        <div class="row" id="apiKeyRow">
+          <input type="password" id="apiKey" placeholder="Pega aquí tu API Key..." />
+          <button id="saveKeyBtn" type="button">Guardar</button>
+        </div>
+        <div class="saved-row hidden" id="apiKeySaved">
+          <span class="saved-badge"><span class="check">✓</span> <span id="apiKeyMasked"></span></span>
+          <button class="ghost" id="editKeyBtn" type="button">Editar</button>
+        </div>
+        <small id="keyStatus" class="hint"></small>
+      </div>
+
+      <p class="settings-note">
+        La base de historial se configura como variable privada en Cloudflare. El usuario solo necesita su cuenta y su API Key de YouTube.
+      </p>
+    </div>
+  </section>
+
+  <footer class="app-footer">
+    <small>YouTube Data API v3 · Filtro base: vistas ≥ suscriptores + 1.000</small>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
