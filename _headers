@@ -4,3 +4,12 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: geolocation=(), microphone=(), camera=()
   Content-Security-Policy: default-src 'self'; img-src 'self' https://i.ytimg.com https://*.ytimg.com https://*.ggpht.com data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'
+
+/index.html
+  Cache-Control: no-store
+
+/app.js
+  Cache-Control: no-store
+
+/styles.css
+  Cache-Control: no-store
