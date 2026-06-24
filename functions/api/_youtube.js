@@ -24,8 +24,15 @@ const DURATION_RANGES = {
 function daysAgoISO(d) { const x = new Date(); x.setDate(x.getDate() - d); return x.toISOString(); }
 
 function resolveDateFilter(value) {
+  if (value === "any") return { publishedAfter: null, publishedBefore: null };
+  if (value === "1h") {
+    const x = new Date();
+    x.setHours(x.getHours() - 1);
+    return { publishedAfter: x.toISOString(), publishedBefore: null };
+  }
   if (value === "older") return { publishedAfter: null, publishedBefore: daysAgoISO(1825) };
-  const days = parseInt(value, 10) || 90;
+  const days = parseInt(value, 10) || 0;
+  if (!days) return { publishedAfter: null, publishedBefore: null };
   return { publishedAfter: daysAgoISO(days), publishedBefore: null };
 }
 
@@ -120,7 +127,7 @@ export async function runSearchRound(body, ctx) {
   const minViews = Number(body.minViews) || 0;
   const minSubs = Number(body.minSubs) || 0;
   const maxSubs = Number(body.maxSubs) || 0;
-  const df = resolveDateFilter(body.publishedFilter || "90");
+  const df = resolveDateFilter(body.publishedFilter || "any");
 
   let pageToken = body.pageToken || null;
   let pages = 0, cost = 0, exhausted = false;

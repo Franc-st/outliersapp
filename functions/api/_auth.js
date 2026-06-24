@@ -125,6 +125,10 @@ export function historyKeyForUser(userId) {
   return `history:${userId}`;
 }
 
+export function settingsKeyForUser(userId) {
+  return `settings:${userId}`;
+}
+
 export async function getUserByEmail(sheetsUrl, email) {
   const raw = await sheetsGet(sheetsUrl, await userKeyForEmail(email));
   if (!raw) return null;

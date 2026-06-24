@@ -12,6 +12,7 @@ const API = {
   login: "/api/auth/login",
   register: "/api/auth/register",
   me: "/api/auth/me",
+  settings: "/api/settings",
   history: "/api/history"
 };
 
@@ -24,7 +25,7 @@ const HISTORY_SHEETS_KEY = "history_sheets_url";
 const HISTORY_RESULTS_CAP = 80;
 
 const numberFmt = new Intl.NumberFormat("es-ES");
-const PUB_LABELS = { "7": "1 sem", "30": "1 mes", "90": "3 meses", "180": "6 meses", "365": "1 año", "1825": "5 años", older: "+5 años" };
+const PUB_LABELS = { any: "Cualquiera", "1h": "Ultima hora", "7": "1 sem", "30": "1 mes", "90": "3 meses", "180": "6 meses", "365": "1 ano", "1095": "3 anos", "1825": "5 anos", older: "+5 anos" };
 
 const state = {
   apiKey: localStorage.getItem("yt_api_key") || "",
@@ -35,14 +36,14 @@ const state = {
   query: "",
   contentType: "videos",
   durationRange: "any",
-  publishedFilter: "90",
+  publishedFilter: "any",
   minViews: 0,
   minSubs: 0,
   maxSubs: 0,
   sortBy: "ratio",
-  langs: ["es"],
-  primaryLang: "es",
-  primaryRegion: "MX",
+  langs: ["en"],
+  primaryLang: "en",
+  primaryRegion: "US",
   nextPageToken: null,
   exhausted: false,
   loading: false,
@@ -53,6 +54,8 @@ const state = {
 };
 
 let historyGroups = [];
+let historyUpdatedAt = "";
+let historySaveQueue = Promise.resolve();
 let historyBootstrapPromise = Promise.resolve();
 
 const els = {
@@ -254,7 +257,7 @@ function maskSecret(str, visible = 4) {
 
 function getLangSelection() {
   const checked = [...document.querySelectorAll(".lang-check:checked")];
-  if (!checked.length) return { langs: ["es"], primaryLang: "es", primaryRegion: "MX" };
+  if (!checked.length) return { langs: ["en"], primaryLang: "en", primaryRegion: "US" };
   return {
     langs: [...new Set(checked.map((c) => c.dataset.lang))],
     primaryLang: checked[0].dataset.lang,
@@ -310,10 +313,29 @@ function clearSession() {
   state.sessionToken = "";
   state.user = null;
   historyGroups = [];
+  historyUpdatedAt = "";
   state.historyLoaded = false;
   localStorage.removeItem(SESSION_KEY);
   localStorage.removeItem(USER_KEY);
   renderAuthState();
+}
+
+async function syncSettingsFromAccount() {
+  if (!state.user || !state.historySheetsUrl) return;
+  const data = await callApi(API.settings, {}, { method: "GET" });
+  const settings = data.settings || {};
+  if (settings.apiKey) {
+    state.apiKey = settings.apiKey;
+    localStorage.setItem("yt_api_key", state.apiKey);
+    renderKeyState();
+  }
+}
+
+async function saveAccountSettings() {
+  if (!state.user || !state.historySheetsUrl) return;
+  await callApi(API.settings, {
+    apiKey: state.apiKey || ""
+  });
 }
 
 async function bootstrapAccount() {
@@ -330,6 +352,7 @@ async function bootstrapAccount() {
     state.user = data.user;
     localStorage.setItem(USER_KEY, JSON.stringify(data.user));
     renderAuthState();
+    await syncSettingsFromAccount();
     await loadRemoteHistory();
   } catch {
     clearSession();
@@ -344,6 +367,8 @@ async function authLogin() {
     const data = await callApi(API.login, { email, password }, { auth: false });
     saveSession(data.token, data.user);
     els.loginPassword.value = "";
+    await syncSettingsFromAccount();
+    await saveAccountSettings();
     await loadRemoteHistory();
   } catch (err) {
     setHint(els.authStatus, err.message, "err");
@@ -359,23 +384,29 @@ async function authRegister() {
     const data = await callApi(API.register, { name, email, password }, { auth: false });
     saveSession(data.token, data.user);
     els.registerPassword.value = "";
+    await saveAccountSettings();
     await loadRemoteHistory();
   } catch (err) {
     setHint(els.authStatus, err.message, "err");
   }
 }
 
-els.saveKeyBtn.addEventListener("click", () => {
+els.saveKeyBtn.addEventListener("click", async () => {
   const key = els.apiKey.value.trim();
   if (!key) return setHint(els.keyStatus, "La clave no puede estar vacia.", "err");
   state.apiKey = key;
   localStorage.setItem("yt_api_key", key);
   els.apiKey.value = "";
-  setHint(els.keyStatus, "Guardado correctamente.", "ok");
   renderKeyState();
+  try {
+    await saveAccountSettings();
+    setHint(els.keyStatus, "Guardado correctamente.", "ok");
+  } catch (err) {
+    setHint(els.keyStatus, `Guardado en este navegador, pero no en la cuenta: ${err.message}`, "err");
+  }
 });
 
-els.saveHistoryUrlBtn.addEventListener("click", () => {
+els.saveHistoryUrlBtn.addEventListener("click", async () => {
   const url = els.historyUrl.value.trim();
   if (!url) return setHint(els.historyUrlStatus, "La URL no puede estar vacia.", "err");
   state.historySheetsUrl = url;
@@ -384,7 +415,12 @@ els.saveHistoryUrlBtn.addEventListener("click", () => {
   setHint(els.historyUrlStatus, "URL guardada correctamente.", "ok");
   renderHistoryUrlState();
   renderAuthState();
-  void bootstrapAccount();
+  try {
+    await bootstrapAccount();
+    await saveAccountSettings();
+  } catch (err) {
+    setHint(els.historyUrlStatus, `URL guardada en este navegador. Inicia sesion para sincronizar: ${err.message}`, "err");
+  }
 });
 
 els.editKeyBtn.addEventListener("click", () => {
@@ -425,7 +461,7 @@ function makeSearchSignature(filters) {
   return JSON.stringify({
     query: normalizeQuery(filters.query),
     contentType: filters.contentType || "videos",
-    publishedFilter: filters.publishedFilter || "90",
+    publishedFilter: filters.publishedFilter || "any",
     durationRange: filters.durationRange || "any",
     minViews: Number(filters.minViews) || 0,
     minSubs: Number(filters.minSubs) || 0,
@@ -480,25 +516,36 @@ function serializeVideo(v) {
 async function loadRemoteHistory() {
   if (!state.user) {
     historyGroups = [];
+    historyUpdatedAt = "";
     renderHistory();
     return;
   }
   if (!state.historySheetsUrl) {
     historyGroups = [];
+    historyUpdatedAt = "";
     state.historyLoaded = false;
     renderHistory();
     return;
   }
   const data = await callApi(API.history, {}, { method: "GET" });
   historyGroups = Array.isArray(data.groups) ? data.groups : [];
+  historyUpdatedAt = data.updatedAt || "";
   state.historyLoaded = true;
   renderHistory();
 }
 
-async function saveRemoteHistory() {
+async function saveRemoteHistory(updatedAt = new Date().toISOString()) {
   if (!state.user) return;
   if (!state.historySheetsUrl) return;
-  await callApi(API.history, { groups: historyGroups });
+  historyUpdatedAt = updatedAt;
+  const payload = {
+    updatedAt,
+    groups: JSON.parse(JSON.stringify(historyGroups))
+  };
+  historySaveQueue = historySaveQueue
+    .catch(() => {})
+    .then(() => callApi(API.history, payload));
+  await historySaveQueue;
 }
 
 function findHistoryGroup(normalizedQuery) {
@@ -566,26 +613,27 @@ function persistHistorySnapshot(snapshot, payload = {}, options = {}) {
   group.versions.sort((a, b) => new Date(b.lastRunAt) - new Date(a.lastRunAt));
   historyGroups.sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
   renderHistory();
-  void saveRemoteHistory();
-  return { group, version };
+  const savePromise = saveRemoteHistory(now);
+  return { group, version, savePromise };
 }
 
-function updateCurrentHistorySnapshot() {
+async function updateCurrentHistorySnapshot() {
   const snapshot = buildCurrentSearchSnapshot();
-  persistHistorySnapshot(snapshot, {
+  const persisted = persistHistorySnapshot(snapshot, {
     results: state.pool.slice(0, HISTORY_RESULTS_CAP).map(serializeVideo),
     count: state.pool.length,
     nextPageToken: state.nextPageToken,
     exhausted: state.exhausted,
     shownIds: [...state.shownVideoIds].slice(0, 200)
   });
+  await persisted.savePromise;
 }
 
 function loadVersionIntoSearch(version) {
   const f = version.filters || {};
   els.query.value = f.query || "";
   els.contentType.value = f.contentType || "videos";
-  els.publishedFilter.value = f.publishedFilter || "90";
+  els.publishedFilter.value = f.publishedFilter || "any";
   els.durationRange.value = f.durationRange || "any";
   els.minViews.value = f.minViews || "";
   els.minSubs.value = f.minSubs || "";
@@ -602,7 +650,7 @@ function loadVersionIntoSearch(version) {
   state.query = f.query || "";
   state.contentType = f.contentType || "videos";
   state.durationRange = f.durationRange || "any";
-  state.publishedFilter = f.publishedFilter || "90";
+  state.publishedFilter = f.publishedFilter || "any";
   state.minViews = f.minViews || 0;
   state.minSubs = f.minSubs || 0;
   state.maxSubs = f.maxSubs || 0;
@@ -626,7 +674,7 @@ function formatFiltersSummary(f) {
   const langs = (f.langCodes || []).map((l) => l.lang + (l.region ? `-${l.region}` : "")).join(", ") || "—";
   return [
     escapeHtml(f.contentType || "videos"),
-    pubLabel(f.publishedFilter || "90"),
+    pubLabel(f.publishedFilter || "any"),
     `subs ${numberFmt.format(f.minSubs || 0)}–${f.maxSubs ? numberFmt.format(f.maxSubs) : "∞"}`,
     `views ≥ ${numberFmt.format(f.minViews || 0)}`,
     escapeHtml(langs)
@@ -690,17 +738,28 @@ function restoreLatestFromGroup(groupId) {
   restoreHistoryVersion(group.versions[0].id);
 }
 
-function deleteHistoryGroup(id) {
+async function deleteHistoryGroup(id) {
   historyGroups = historyGroups.filter((group) => String(group.id) !== String(id));
   renderHistory();
-  void saveRemoteHistory();
+  try {
+    await saveRemoteHistory(new Date().toISOString());
+  } catch (err) {
+    setStatus(`No se pudo borrar del historial remoto: ${err.message}`, true);
+  }
 }
 
 async function clearAllHistory() {
   if (!state.user || !state.historySheetsUrl || !confirm("Borrar todo el historial de tu cuenta?")) return;
   historyGroups = [];
   renderHistory();
-  await callApi(API.history, {}, { method: "DELETE" });
+  historyUpdatedAt = new Date().toISOString();
+  try {
+    await callApi(API.history, { updatedAt: historyUpdatedAt }, { method: "DELETE" });
+    setStatus("Historial borrado correctamente.");
+  } catch (err) {
+    setStatus(`No se pudo borrar el historial remoto: ${err.message}`, true);
+    await loadRemoteHistory();
+  }
 }
 
 els.historyList.addEventListener("click", (ev) => {
@@ -709,7 +768,7 @@ els.historyList.addEventListener("click", (ev) => {
   const delGroup = ev.target.closest("[data-del-group]");
   if (latest) restoreLatestFromGroup(latest.dataset.loadLatest);
   else if (version) restoreHistoryVersion(version.dataset.loadVersion);
-  else if (delGroup) deleteHistoryGroup(delGroup.dataset.delGroup);
+  else if (delGroup) void deleteHistoryGroup(delGroup.dataset.delGroup);
 });
 
 els.clearHistoryBtn.addEventListener("click", clearAllHistory);
@@ -765,7 +824,8 @@ async function startNewSearch() {
   const snapshot = buildCurrentSearchSnapshot();
   const cached = findHistoryVersionBySignature(snapshot.signature);
   if (cached) {
-    persistHistorySnapshot(snapshot, {}, { bumpRun: true });
+    const persisted = persistHistorySnapshot(snapshot, {}, { bumpRun: true });
+    await persisted.savePromise;
     const refreshed = findHistoryVersionBySignature(snapshot.signature);
     if (refreshed) loadVersionIntoSearch(refreshed.version);
     setStatus("Busqueda cargada desde tu cuenta · no consumio cuota.");
@@ -784,7 +844,7 @@ async function runInitialSearch() {
     setStatus(state.pool.length === 0
       ? (state.exhausted ? "No se encontraron resultados que cumplan el filtro." : `Sin coincidencias en los primeros ${ROUND_SCAN_HINT} resultados. Pulsa Mostrar mas para seguir buscando.`)
       : `Encontrados ${state.pool.length} resultado(s) en este lote.`);
-    updateCurrentHistorySnapshot();
+    await updateCurrentHistorySnapshot();
     updateShowMore();
   } catch (err) {
     console.error(err);
@@ -825,7 +885,7 @@ async function showMore() {
       state.displayCount = Math.min(state.pool.length, state.displayCount + DISPLAY_STEP);
       renderAll();
       setStatus(added > 0 ? `Cargados ${state.pool.length - before} resultado(s) mas.` : "No hubo nuevas coincidencias en este lote.");
-      updateCurrentHistorySnapshot();
+      await updateCurrentHistorySnapshot();
       updateShowMore();
     } catch (err) {
       console.error(err);

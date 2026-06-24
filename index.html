@@ -38,13 +38,16 @@
         <div class="filter">
           <label for="publishedFilter">Publicado hace <span class="req">*</span></label>
           <select id="publishedFilter" required>
+            <option value="any" selected>Cualquiera</option>
+            <option value="1h">Ultima hora</option>
             <option value="7">1 semana</option>
             <option value="30">1 mes</option>
-            <option value="90" selected>3 meses</option>
+            <option value="90">3 meses</option>
             <option value="180">6 meses</option>
-            <option value="365">1 año</option>
-            <option value="1825">5 años</option>
-            <option value="older">Más de 5 años</option>
+            <option value="365">1 ano</option>
+            <option value="1095">3 anos</option>
+            <option value="1825">5 anos</option>
+            <option value="older">Mas de 5 anos</option>
           </select>
         </div>
 
@@ -77,26 +80,25 @@
         </div>
       </div>
 
-      <details class="lang-box" open>
-        <summary>Idiomas (predeterminado: Español de México · se excluye Hindi/India)</summary>
+      <details class="lang-box">
+        <summary>Idiomas (predeterminado: Ingles US · se excluye Hindi/India)</summary>
         <div class="lang-groups">
           <fieldset>
-            <legend>Principales</legend>
-            <label><input type="checkbox" class="lang-check" data-lang="es" data-region="MX" checked> Español (México)</label>
-            <label><input type="checkbox" class="lang-check" data-lang="en"> Inglés</label>
-            <label><input type="checkbox" class="lang-check" data-lang="es" data-region="ES"> Español (España)</label>
-          </fieldset>
-          <fieldset>
-            <legend>Europa · Tier 1</legend>
-            <label><input type="checkbox" class="lang-check" data-lang="de"> Alemán</label>
-            <label><input type="checkbox" class="lang-check" data-lang="fr"> Francés</label>
-            <label><input type="checkbox" class="lang-check" data-lang="nl"> Neerlandés</label>
+            <legend>Tier 1</legend>
+            <label><input type="checkbox" class="lang-check" data-lang="en" data-region="US" checked> Ingles (US)</label>
+            <label><input type="checkbox" class="lang-check" data-lang="es" data-region="MX"> Espanol (Mexico)</label>
+            <label><input type="checkbox" class="lang-check" data-lang="en" data-region="GB"> Ingles (Inglaterra)</label>
+            <label><input type="checkbox" class="lang-check" data-lang="es" data-region="ES"> Espanol (Espana)</label>
+            <label><input type="checkbox" class="lang-check" data-lang="fr" data-region="BE"> Belgica</label>
+            <label><input type="checkbox" class="lang-check" data-lang="fr"> Frances</label>
+            <label><input type="checkbox" class="lang-check" data-lang="nl"> Neerlandes</label>
+            <label><input type="checkbox" class="lang-check" data-lang="de"> Aleman</label>
             <label><input type="checkbox" class="lang-check" data-lang="da"> Danés</label>
             <label><input type="checkbox" class="lang-check" data-lang="no"> Noruego</label>
             <label><input type="checkbox" class="lang-check" data-lang="sv"> Sueco</label>
           </fieldset>
           <fieldset>
-            <legend>Europa · Tier 2</legend>
+            <legend>Tier 2</legend>
             <label><input type="checkbox" class="lang-check" data-lang="it"> Italiano</label>
             <label><input type="checkbox" class="lang-check" data-lang="pt"> Portugués</label>
             <label><input type="checkbox" class="lang-check" data-lang="pl"> Polaco</label>
@@ -109,7 +111,7 @@
             <label><input type="checkbox" class="lang-check" data-lang="et"> Estonio</label>
           </fieldset>
           <fieldset>
-            <legend>Asia / Oriente Medio · Tier 1</legend>
+            <legend>Tier 3</legend>
             <label><input type="checkbox" class="lang-check" data-lang="ko"> Coreano</label>
             <label><input type="checkbox" class="lang-check" data-lang="ja"> Japonés</label>
             <label><input type="checkbox" class="lang-check" data-lang="zh"> Chino</label>
@@ -212,6 +214,6 @@
     <small>YouTube Data API v3 · Filtro base: vistas ≥ suscriptores + 1.000</small>
   </footer>
 
-  <script src="app.js?v=20260623-2"></script>
+  <script src="app.js?v=20260623-3"></script>
 </body>
 </html>
