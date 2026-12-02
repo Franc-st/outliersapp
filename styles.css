@@ -172,3 +172,37 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 /* Spinner */
 .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--muted); border-top-color: var(--accent-bright); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 8px; }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* Sectores, corrida diaria y cola de queries */
+textarea {
+  width: 100%; margin-top: 6px; background: var(--surface-2); color: var(--text);
+  border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: inherit; resize: vertical;
+}
+textarea:focus { outline: 2px solid var(--accent); }
+.filters.compact { max-width: 900px; margin: 10px auto; }
+.config-field .filters.compact { margin: 10px 0; }
+.config-field .row select { flex: 0 1 220px; }
+.config-field .row input.narrow { flex: 0 0 80px; }
+.sub-label { display: block; margin-top: 10px; }
+.chips { max-width: 900px; margin: 10px auto 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+  border-radius: 999px; padding: 4px 12px; font-size: .8rem; font-weight: 600;
+}
+.chip.active { color: #fff; border-color: var(--accent-bright); background: rgba(76,175,80,.18); }
+.sector-badge { color: var(--accent-bright); }
+.card-query { display: block; color: var(--muted); font-size: .78rem; }
+.category-checks {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 4px 12px;
+  margin-top: 6px; font-size: .85rem;
+}
+.category-checks label { font-weight: 400; display: flex; gap: 6px; align-items: center; }
+.table-wrap { max-width: 900px; margin: 8px auto 0; overflow-x: auto; }
+.queue-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
+.queue-table th, .queue-table td { padding: 8px 6px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.queue-table th { color: var(--muted); font-weight: 600; }
+.queue-table tr.muted td { opacity: .55; }
+.q-actions { white-space: nowrap; }
+.q-actions button { padding: 4px 10px; font-size: .78rem; }
+.q-error { color: var(--gold); cursor: help; }
+code { font-family: ui-monospace, Menlo, monospace; color: var(--text); }

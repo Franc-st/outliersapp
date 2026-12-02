@@ -13,7 +13,11 @@ const API = {
   register: "/api/auth/register",
   me: "/api/auth/me",
   settings: "/api/settings",
-  history: "/api/history"
+  history: "/api/history",
+  categories: "/api/categories",
+  queries: "/api/queries",
+  daily: "/api/daily",
+  topicalMap: "/api/topicalmap"
 };
 
 const DISPLAY_STEP = 20;
@@ -44,6 +48,10 @@ const state = {
   langs: ["en"],
   primaryLang: "en",
   primaryRegion: "US",
+  categoryId: "",
+  chipCategory: "",
+  categories: [],
+  cronQuotaToday: 0,
   nextPageToken: null,
   exhausted: false,
   loading: false,
@@ -96,6 +104,8 @@ const els = {
   minSubs: document.getElementById("minSubs"),
   maxSubs: document.getElementById("maxSubs"),
   minViews: document.getElementById("minViews"),
+  searchCategory: document.getElementById("searchCategory"),
+  searchChips: document.getElementById("searchChips"),
   searchBtn: document.getElementById("searchBtn"),
   resultsHeader: document.getElementById("resultsHeader"),
   resultsCount: document.getElementById("resultsCount"),
@@ -148,8 +158,10 @@ function addQuota(u) {
 }
 
 function renderQuota() {
-  els.quota.textContent = `Cuota estimada hoy: ${numberFmt.format(state.quotaUsed)} / ${numberFmt.format(DAILY_QUOTA)}`;
-  els.quota.classList.toggle("warn", state.quotaUsed >= DAILY_QUOTA * 0.8);
+  const total = state.quotaUsed + state.cronQuotaToday;
+  const auto = state.cronQuotaToday ? ` (automática ${numberFmt.format(state.cronQuotaToday)})` : "";
+  els.quota.textContent = `Cuota estimada hoy: ${numberFmt.format(total)} / ${numberFmt.format(DAILY_QUOTA)}${auto}`;
+  els.quota.classList.toggle("warn", total >= DAILY_QUOTA * 0.8);
 }
 
 async function callApi(path, payload = {}, options = {}) {
@@ -184,6 +196,7 @@ function buildSearchPayload(pageToken) {
     langs: state.langs,
     primaryLang: state.primaryLang,
     primaryRegion: state.primaryRegion,
+    videoCategoryId: state.categoryId,
     pageToken: pageToken || null
   };
 }
@@ -329,6 +342,7 @@ async function syncSettingsFromAccount() {
     localStorage.setItem("yt_api_key", state.apiKey);
     renderKeyState();
   }
+  applyAccountSettings(settings, data.userId);
 }
 
 async function saveAccountSettings() {
@@ -356,7 +370,9 @@ async function bootstrapAccount() {
     await loadRemoteHistory();
   } catch {
     clearSession();
+    return;
   }
+  void loadAutomationData();
 }
 
 async function authLogin() {
@@ -370,6 +386,7 @@ async function authLogin() {
     await syncSettingsFromAccount();
     await saveAccountSettings();
     await loadRemoteHistory();
+    void loadAutomationData();
   } catch (err) {
     setHint(els.authStatus, err.message, "err");
   }
@@ -386,6 +403,7 @@ async function authRegister() {
     els.registerPassword.value = "";
     await saveAccountSettings();
     await loadRemoteHistory();
+    void loadAutomationData();
   } catch (err) {
     setHint(els.authStatus, err.message, "err");
   }
@@ -401,6 +419,7 @@ els.saveKeyBtn.addEventListener("click", async () => {
   try {
     await saveAccountSettings();
     setHint(els.keyStatus, "Guardado correctamente.", "ok");
+    void loadCategories();
   } catch (err) {
     setHint(els.keyStatus, `Guardado en este navegador, pero no en la cuenta: ${err.message}`, "err");
   }
@@ -466,6 +485,7 @@ function makeSearchSignature(filters) {
     minViews: Number(filters.minViews) || 0,
     minSubs: Number(filters.minSubs) || 0,
     maxSubs: Number(filters.maxSubs) || 0,
+    categoryId: filters.categoryId || "",
     langCodes: (filters.langCodes || []).map((l) => ({ lang: l.lang, region: l.region || "" }))
   });
 }
@@ -484,6 +504,7 @@ function snapshotFilters() {
     minSubs: state.minSubs,
     maxSubs: state.maxSubs,
     sortBy: state.sortBy,
+    categoryId: state.categoryId,
     langCodes: [...document.querySelectorAll(".lang-check:checked")].map((c) => ({ lang: c.dataset.lang, region: c.dataset.region || "" }))
   };
 }
@@ -509,7 +530,8 @@ function serializeVideo(v) {
     subs: v.subs,
     diff: v.diff,
     ratio: v.ratio,
-    durationSec: v.durationSec
+    durationSec: v.durationSec,
+    categoryId: v.categoryId || ""
   };
 }
 
@@ -639,6 +661,7 @@ function loadVersionIntoSearch(version) {
   els.minSubs.value = f.minSubs || "";
   els.maxSubs.value = f.maxSubs || "";
   els.sortBy.value = f.sortBy || "ratio";
+  els.searchCategory.value = f.categoryId || "";
   syncDurationState();
 
   document.querySelectorAll(".lang-check").forEach((c) => { c.checked = false; });
@@ -655,6 +678,8 @@ function loadVersionIntoSearch(version) {
   state.minSubs = f.minSubs || 0;
   state.maxSubs = f.maxSubs || 0;
   state.sortBy = f.sortBy || "ratio";
+  state.categoryId = f.categoryId || "";
+  state.chipCategory = "";
 
   const ls = getLangSelection();
   state.langs = ls.langs;
@@ -677,8 +702,9 @@ function formatFiltersSummary(f) {
     pubLabel(f.publishedFilter || "any"),
     `subs ${numberFmt.format(f.minSubs || 0)}–${f.maxSubs ? numberFmt.format(f.maxSubs) : "∞"}`,
     `views ≥ ${numberFmt.format(f.minViews || 0)}`,
+    f.categoryId ? escapeHtml(categoryName(f.categoryId)) : "",
     escapeHtml(langs)
-  ].join(" · ");
+  ].filter(Boolean).join(" · ");
 }
 
 function renderHistory() {
@@ -790,6 +816,8 @@ function syncStateFromInputs() {
   state.minSubs = parseInt(els.minSubs.value, 10) || 0;
   state.maxSubs = parseInt(els.maxSubs.value, 10) || 0;
   state.sortBy = els.sortBy.value;
+  state.categoryId = els.searchCategory.value;
+  state.chipCategory = "";
   state.langs = lsel.langs;
   state.primaryLang = lsel.primaryLang;
   state.primaryRegion = lsel.primaryRegion;
@@ -936,7 +964,8 @@ els.results.addEventListener("click", async (e) => {
 });
 
 function renderAll() {
-  const sorted = [...state.pool];
+  renderChips(els.searchChips, state.pool, state.chipCategory);
+  const sorted = state.pool.filter((v) => !state.chipCategory || (v.categoryId || "") === state.chipCategory);
   if (state.sortBy === "views") sorted.sort((a, b) => b.views - a.views);
   else sorted.sort((a, b) => b.ratio - a.ratio);
   const visible = sorted.slice(0, state.displayCount);
@@ -944,8 +973,15 @@ function renderAll() {
   visible.forEach((v) => els.results.appendChild(renderCard(v)));
   const has = state.pool.length > 0;
   els.resultsHeader.hidden = !has;
-  els.resultsCount.textContent = has ? `Mostrando ${visible.length} de ${state.pool.length} en memoria` : "";
+  els.resultsCount.textContent = has ? `Mostrando ${visible.length} de ${sorted.length} en memoria` : "";
 }
+
+els.searchChips.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-chip]");
+  if (!chip) return;
+  state.chipCategory = chip.dataset.chip;
+  renderAll();
+});
 
 function renderCard(v) {
   const card = document.createElement("article");
@@ -970,7 +1006,8 @@ function renderCard(v) {
     </a>
     <div class="card-body">
       <h3 class="card-title"><a href="${videoUrl}" target="_blank" rel="noopener">${escapeHtml(v.title)}</a></h3>
-      <span class="card-channel">${escapeHtml(v.channelTitle)}</span>
+      <span class="card-channel">${escapeHtml(v.channelTitle)}${v.categoryId ? ` · <span class="sector-badge">${escapeHtml(categoryName(v.categoryId))}</span>` : ""}</span>
+      ${v.query && v.runDate ? `<span class="card-query">🔎 ${escapeHtml(v.query)}</span>` : ""}
       <div class="card-stats">
         <span class="stat">👁️ <b>${numberFmt.format(v.views)}</b> vistas</span>
         <span class="stat">👥 ${numberFmt.format(v.subs)} subs</span>
@@ -988,6 +1025,392 @@ function toggleLoading(isLoading) {
   els.showMoreBtn.disabled = isLoading;
   if (isLoading) setStatus('<span class="spinner"></span> Buscando y analizando...');
 }
+
+// =========================================================================
+// Sectores (categorías YouTube), corrida diaria y cola de queries
+// =========================================================================
+
+const SOURCE_LABELS = { topical_map: "Topical map", results: "Bola de nieve", titles: "Títulos", manual: "Manual" };
+
+const autoEls = {
+  categorySelects: document.querySelectorAll(".category-select"),
+  dailyRefreshBtn: document.getElementById("dailyRefreshBtn"),
+  dailyDays: document.getElementById("dailyDays"),
+  dailySource: document.getElementById("dailySource"),
+  dailySort: document.getElementById("dailySort"),
+  dailyChips: document.getElementById("dailyChips"),
+  dailyStatus: document.getElementById("dailyStatus"),
+  dailyResults: document.getElementById("dailyResults"),
+  tmCategory: document.getElementById("tmCategory"),
+  tmSeed: document.getElementById("tmSeed"),
+  tmCount: document.getElementById("tmCount"),
+  tmBtn: document.getElementById("tmBtn"),
+  tmStatus: document.getElementById("tmStatus"),
+  importTitles: document.getElementById("importTitles"),
+  importCategory: document.getElementById("importCategory"),
+  importFile: document.getElementById("importFile"),
+  importBtn: document.getElementById("importBtn"),
+  importStatus: document.getElementById("importStatus"),
+  manualQuery: document.getElementById("manualQuery"),
+  manualCategory: document.getElementById("manualCategory"),
+  manualAddBtn: document.getElementById("manualAddBtn"),
+  manualStatus: document.getElementById("manualStatus"),
+  queueRefreshBtn: document.getElementById("queueRefreshBtn"),
+  queueCategoryFilter: document.getElementById("queueCategoryFilter"),
+  queueStatusFilter: document.getElementById("queueStatusFilter"),
+  queueSummary: document.getElementById("queueSummary"),
+  queueBody: document.getElementById("queueBody"),
+  claudeKey: document.getElementById("claudeKey"),
+  saveClaudeKeyBtn: document.getElementById("saveClaudeKeyBtn"),
+  claudeKeyStatus: document.getElementById("claudeKeyStatus"),
+  topicalPrompt: document.getElementById("topicalPrompt"),
+  saveTopicalPromptBtn: document.getElementById("saveTopicalPromptBtn"),
+  resetTopicalPromptBtn: document.getElementById("resetTopicalPromptBtn"),
+  topicalPromptStatus: document.getElementById("topicalPromptStatus"),
+  dailyBudget: document.getElementById("dailyBudget"),
+  dailyLang: document.getElementById("dailyLang"),
+  dailyContentType: document.getElementById("dailyContentType"),
+  dailyPublished: document.getElementById("dailyPublished"),
+  dailyMinSubs: document.getElementById("dailyMinSubs"),
+  dailyMaxSubs: document.getElementById("dailyMaxSubs"),
+  dailyMinViews: document.getElementById("dailyMinViews"),
+  dailyCategories: document.getElementById("dailyCategories"),
+  saveDailyBtn: document.getElementById("saveDailyBtn"),
+  dailySettingsStatus: document.getElementById("dailySettingsStatus"),
+  userIdLabel: document.getElementById("userIdLabel")
+};
+
+const autoState = {
+  dailyItems: [],
+  dailyChip: "",
+  queue: [],
+  defaultTopicalPrompt: "",
+  dailyCategories: []
+};
+
+function categoryName(id) {
+  if (!id) return "Sin sector";
+  const c = state.categories.find((x) => String(x.id) === String(id));
+  return c ? c.title : `Categoría ${id}`;
+}
+
+/** Chips "Todos / sector (n)" a partir de los vídeos dados. */
+function renderChips(container, items, active) {
+  const counts = {};
+  items.forEach((v) => { const k = v.categoryId || ""; counts[k] = (counts[k] || 0) + 1; });
+  const keys = Object.keys(counts).sort((a, b) => counts[b] - counts[a]);
+  if (keys.length < 2 && !active) { container.innerHTML = ""; return; }
+  container.innerHTML = [`<button type="button" class="chip${active ? "" : " active"}" data-chip="">Todos (${items.length})</button>`]
+    .concat(keys.map((k) => `<button type="button" class="chip${active === k ? " active" : ""}" data-chip="${escapeHtml(k)}">${escapeHtml(categoryName(k))} (${counts[k]})</button>`))
+    .join("");
+}
+
+function populateCategorySelects() {
+  const opts = state.categories.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.title)}</option>`).join("");
+  autoEls.categorySelects.forEach((sel) => {
+    const first = sel.querySelector("option");
+    const current = sel.value;
+    sel.innerHTML = (first ? first.outerHTML : "") + opts;
+    sel.value = current;
+  });
+  renderDailyCategoryChecks();
+}
+
+function renderDailyCategoryChecks() {
+  const active = new Set(autoState.dailyCategories.map(String));
+  autoEls.dailyCategories.innerHTML = state.categories.length
+    ? state.categories.map((c) => `<label><input type="checkbox" class="daily-cat" value="${escapeHtml(c.id)}"${active.has(String(c.id)) ? " checked" : ""}> ${escapeHtml(c.title)}</label>`).join("")
+    : `<span class="hint">Guarda tu YouTube API Key para cargar los sectores.</span>`;
+}
+
+async function loadCategories() {
+  if (!state.user || !state.apiKey || !state.historySheetsUrl) return;
+  try {
+    const data = await callApi(API.categories, { apiKey: state.apiKey, regionCode: state.primaryRegion || "US", hl: "es" });
+    state.categories = data.categories || [];
+    addQuota(data.quotaCost);
+    populateCategorySelects();
+  } catch (err) {
+    console.error("categorias", err);
+  }
+}
+
+function applyAccountSettings(settings, userId) {
+  if (userId) autoEls.userIdLabel.textContent = userId;
+  autoState.defaultTopicalPrompt = settings.defaultTopicalPrompt || "";
+  autoEls.topicalPrompt.value = settings.topicalPrompt || autoState.defaultTopicalPrompt;
+  if (settings.claudeKeyMasked) {
+    autoEls.claudeKey.placeholder = `Guardada ${settings.claudeKeyMasked} · pega otra para reemplazarla`;
+  }
+  const d = settings.daily || {};
+  const f = d.filters || {};
+  autoEls.dailyBudget.value = d.budget || 9000;
+  autoEls.dailyLang.value = `${f.primaryLang || "en"}|${f.primaryRegion || "US"}`;
+  if (!autoEls.dailyLang.value) autoEls.dailyLang.selectedIndex = 0;
+  autoEls.dailyContentType.value = f.contentType || "videos";
+  autoEls.dailyPublished.value = f.publishedFilter || "30";
+  autoEls.dailyMinSubs.value = f.minSubs || "";
+  autoEls.dailyMaxSubs.value = f.maxSubs || "";
+  autoEls.dailyMinViews.value = f.minViews || "";
+  autoState.dailyCategories = d.categories || [];
+  renderDailyCategoryChecks();
+}
+
+async function loadAutomationData() {
+  await loadCategories();
+  await Promise.allSettled([loadDaily(), loadQueue()]);
+}
+
+// ---- Ajustes: Claude, prompt y corrida diaria -------------------------------
+
+autoEls.saveClaudeKeyBtn.addEventListener("click", async () => {
+  const key = autoEls.claudeKey.value.trim();
+  if (!key) return setHint(autoEls.claudeKeyStatus, "La clave no puede estar vacía.", "err");
+  try {
+    const data = await callApi(API.settings, { claudeKey: key });
+    autoEls.claudeKey.value = "";
+    applyAccountSettings(data.settings || {});
+    setHint(autoEls.claudeKeyStatus, "Claude API Key guardada.", "ok");
+  } catch (err) {
+    setHint(autoEls.claudeKeyStatus, err.message, "err");
+  }
+});
+
+autoEls.saveTopicalPromptBtn.addEventListener("click", async () => {
+  try {
+    const text = autoEls.topicalPrompt.value.trim();
+    await callApi(API.settings, { topicalPrompt: text === autoState.defaultTopicalPrompt.trim() ? "" : text });
+    setHint(autoEls.topicalPromptStatus, "Prompt guardado.", "ok");
+  } catch (err) {
+    setHint(autoEls.topicalPromptStatus, err.message, "err");
+  }
+});
+
+autoEls.resetTopicalPromptBtn.addEventListener("click", () => {
+  autoEls.topicalPrompt.value = autoState.defaultTopicalPrompt;
+});
+
+autoEls.saveDailyBtn.addEventListener("click", async () => {
+  const [lang, region] = autoEls.dailyLang.value.split("|");
+  const categories = [...document.querySelectorAll(".daily-cat:checked")].map((c) => c.value);
+  try {
+    const data = await callApi(API.settings, {
+      daily: {
+        budget: parseInt(autoEls.dailyBudget.value, 10) || 9000,
+        categories,
+        filters: {
+          contentType: autoEls.dailyContentType.value,
+          durationRange: "any",
+          publishedFilter: autoEls.dailyPublished.value,
+          minViews: parseInt(autoEls.dailyMinViews.value, 10) || 0,
+          minSubs: parseInt(autoEls.dailyMinSubs.value, 10) || 0,
+          maxSubs: parseInt(autoEls.dailyMaxSubs.value, 10) || 0,
+          langs: [lang],
+          primaryLang: lang,
+          primaryRegion: region
+        }
+      }
+    });
+    applyAccountSettings(data.settings || {});
+    const budget = data.settings?.daily?.budget || 0;
+    setHint(autoEls.dailySettingsStatus, `Guardado. ≈ ${numberFmt.format(Math.floor(budget / 105))} queries por día.`, "ok");
+  } catch (err) {
+    setHint(autoEls.dailySettingsStatus, err.message, "err");
+  }
+});
+
+// ---- Pestaña Diario ---------------------------------------------------------
+
+async function loadDaily() {
+  if (!state.user || !state.historySheetsUrl) {
+    autoEls.dailyStatus.textContent = "Inicia sesión y configura la URL de Sheets en Ajustes.";
+    return;
+  }
+  autoEls.dailyStatus.innerHTML = '<span class="spinner"></span> Cargando corrida diaria...';
+  try {
+    const data = await callApi(`${API.daily}?days=${autoEls.dailyDays.value}`, {}, { method: "GET" });
+    autoState.dailyItems = (data.items || []).map((r) => ({ ...r, related: undefined, _loadingRelated: false }));
+    state.cronQuotaToday = Number(data.cronQuotaToday) || 0;
+    renderQuota();
+    renderDaily();
+  } catch (err) {
+    autoEls.dailyStatus.textContent = `Error: ${err.message}`;
+    autoEls.dailyStatus.className = "status error";
+  }
+}
+
+function renderDaily() {
+  const source = autoEls.dailySource.value;
+  const bySource = autoState.dailyItems.filter((v) => !source || v.source === source);
+  renderChips(autoEls.dailyChips, bySource, autoState.dailyChip);
+  const items = bySource.filter((v) => !autoState.dailyChip || (v.categoryId || "") === autoState.dailyChip);
+  const sort = autoEls.dailySort.value;
+  if (sort === "views") items.sort((a, b) => b.views - a.views);
+  else if (sort === "date") items.sort((a, b) => String(b.runDate).localeCompare(String(a.runDate)) || b.ratio - a.ratio);
+  else items.sort((a, b) => b.ratio - a.ratio);
+
+  autoEls.dailyResults.innerHTML = "";
+  items.slice(0, 200).forEach((v) => autoEls.dailyResults.appendChild(renderCard(v)));
+  autoEls.dailyStatus.className = "status";
+  autoEls.dailyStatus.textContent = autoState.dailyItems.length
+    ? `${numberFmt.format(items.length)} outlier(s)${items.length > 200 ? " · mostrando los 200 primeros" : ""}`
+    : "Aún no hay resultados. La corrida diaria del Apps Script los irá llenando (ver DEPLOY.md).";
+}
+
+autoEls.dailyRefreshBtn.addEventListener("click", loadDaily);
+autoEls.dailyDays.addEventListener("change", loadDaily);
+autoEls.dailySource.addEventListener("change", () => { autoState.dailyChip = ""; renderDaily(); });
+autoEls.dailySort.addEventListener("change", renderDaily);
+autoEls.dailyChips.addEventListener("click", (e) => {
+  const chip = e.target.closest("[data-chip]");
+  if (!chip) return;
+  autoState.dailyChip = chip.dataset.chip;
+  renderDaily();
+});
+
+autoEls.dailyResults.addEventListener("click", async (e) => {
+  const btn = e.target.closest(".related-btn");
+  if (!btn) return;
+  const video = autoState.dailyItems.find((v) => v.id === btn.dataset.id);
+  if (!video || video._loadingRelated) return;
+  video._loadingRelated = true;
+  renderDaily();
+  try {
+    video.related = await fetchRelated(video);
+  } catch (err) {
+    console.error(err);
+    video.related = [];
+  } finally {
+    video._loadingRelated = false;
+    renderDaily();
+  }
+});
+
+// ---- Pestaña Queries --------------------------------------------------------
+
+async function loadQueue() {
+  if (!state.user || !state.historySheetsUrl) return;
+  try {
+    const data = await callApi(API.queries, {}, { method: "GET" });
+    autoState.queue = data.items || [];
+    renderQueue();
+  } catch (err) {
+    autoEls.queueSummary.textContent = `Error al cargar la cola: ${err.message}`;
+  }
+}
+
+function renderQueue() {
+  const cat = autoEls.queueCategoryFilter.value;
+  const status = autoEls.queueStatusFilter.value;
+  const all = autoState.queue;
+  const items = all.filter((q) => (!cat || q.categoryId === cat) && (!status || q.status === status));
+  const active = all.filter((q) => q.status === "active").length;
+  autoEls.queueSummary.textContent = `${numberFmt.format(all.length)} queries en cola · ${numberFmt.format(active)} activas · mostrando ${numberFmt.format(items.length)}`;
+  autoEls.queueBody.innerHTML = items.slice(0, 500).map((q) => `<tr class="${q.status !== "active" ? "muted" : ""}">
+      <td>${escapeHtml(q.query)}${q.lastError ? ` <span class="q-error" title="${escapeHtml(q.lastError)}">⚠</span>` : ""}</td>
+      <td>${escapeHtml(categoryName(q.categoryId))}</td>
+      <td>${escapeHtml(SOURCE_LABELS[q.source] || q.source)}</td>
+      <td>${numberFmt.format(q.runs || 0)}</td>
+      <td>${numberFmt.format(q.hits || 0)}</td>
+      <td>${q.lastRunAt ? formatDate(q.lastRunAt) : "—"}</td>
+      <td class="q-actions">
+        <button type="button" class="ghost" data-q-toggle="${escapeHtml(q.id)}" data-status="${q.status === "active" ? "paused" : "active"}">${q.status === "active" ? "Pausar" : "Activar"}</button>
+        <button type="button" class="ghost danger" data-q-remove="${escapeHtml(q.id)}">Borrar</button>
+      </td>
+    </tr>`).join("");
+}
+
+autoEls.queueRefreshBtn.addEventListener("click", loadQueue);
+autoEls.queueCategoryFilter.addEventListener("change", renderQueue);
+autoEls.queueStatusFilter.addEventListener("change", renderQueue);
+
+autoEls.queueBody.addEventListener("click", async (e) => {
+  const toggle = e.target.closest("[data-q-toggle]");
+  const remove = e.target.closest("[data-q-remove]");
+  try {
+    if (toggle) {
+      await callApi(API.queries, { op: "update", id: toggle.dataset.qToggle, status: toggle.dataset.status });
+      const q = autoState.queue.find((x) => x.id === toggle.dataset.qToggle);
+      if (q) q.status = toggle.dataset.status;
+      renderQueue();
+    } else if (remove) {
+      await callApi(API.queries, { op: "remove", id: remove.dataset.qRemove });
+      autoState.queue = autoState.queue.filter((x) => x.id !== remove.dataset.qRemove);
+      renderQueue();
+    }
+  } catch (err) {
+    autoEls.queueSummary.textContent = `Error: ${err.message}`;
+  }
+});
+
+autoEls.tmBtn.addEventListener("click", async () => {
+  const categoryId = autoEls.tmCategory.value;
+  if (!categoryId) return setHint(autoEls.tmStatus, "Elige un sector.", "err");
+  const langLabel = autoEls.dailyLang.options[autoEls.dailyLang.selectedIndex]?.text || "español";
+  autoEls.tmBtn.disabled = true;
+  setHint(autoEls.tmStatus, "Claude está construyendo el topical map… (puede tardar un minuto)", "");
+  try {
+    const data = await callApi(API.topicalMap, {
+      categoryId,
+      categoryTitle: categoryName(categoryId),
+      seed: autoEls.tmSeed.value.trim(),
+      n: parseInt(autoEls.tmCount.value, 10) || 30,
+      lang: langLabel
+    });
+    setHint(autoEls.tmStatus, `${data.queries.length} queries generadas · ${data.added} nuevas en la cola.`, "ok");
+    await loadQueue();
+  } catch (err) {
+    setHint(autoEls.tmStatus, err.message, "err");
+  } finally {
+    autoEls.tmBtn.disabled = false;
+  }
+});
+
+/** Primera columna de cada línea (CSV simple con o sin comillas). */
+function parseTitles(text) {
+  return text.split(/\r?\n/).map((line) => {
+    const m = line.match(/^\s*"((?:[^"]|"")*)"/);
+    if (m) return m[1].replace(/""/g, '"').trim();
+    return line.split(/[,;\t]/)[0].trim();
+  }).filter(Boolean);
+}
+
+autoEls.importFile.addEventListener("change", async () => {
+  const file = autoEls.importFile.files?.[0];
+  if (!file) return;
+  autoEls.importTitles.value = (await file.text()).trim();
+});
+
+autoEls.importBtn.addEventListener("click", async () => {
+  let titles = parseTitles(autoEls.importTitles.value);
+  if (titles.length && /^(title|titulo|título)$/i.test(titles[0])) titles = titles.slice(1);
+  if (!titles.length) return setHint(autoEls.importStatus, "No hay títulos para importar.", "err");
+  autoEls.importBtn.disabled = true;
+  try {
+    const data = await callApi(API.queries, { op: "importTitles", titles, categoryId: autoEls.importCategory.value });
+    setHint(autoEls.importStatus, `${titles.length} títulos importados · ${data.added} queries nuevas en la cola.`, "ok");
+    autoEls.importTitles.value = "";
+    autoEls.importFile.value = "";
+    await loadQueue();
+  } catch (err) {
+    setHint(autoEls.importStatus, err.message, "err");
+  } finally {
+    autoEls.importBtn.disabled = false;
+  }
+});
+
+autoEls.manualAddBtn.addEventListener("click", async () => {
+  const query = autoEls.manualQuery.value.trim();
+  if (!query) return setHint(autoEls.manualStatus, "Escribe una query.", "err");
+  try {
+    const data = await callApi(API.queries, { op: "add", items: [{ query, categoryId: autoEls.manualCategory.value }] });
+    setHint(autoEls.manualStatus, data.added ? "Añadida a la cola." : "Ya estaba en la cola.", "ok");
+    autoEls.manualQuery.value = "";
+    await loadQueue();
+  } catch (err) {
+    setHint(autoEls.manualStatus, err.message, "err");
+  }
+});
 
 renderKeyState();
 renderHistoryUrlState();

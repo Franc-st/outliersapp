@@ -129,16 +129,20 @@ export async function runSearchRound(body, ctx) {
   const maxSubs = Number(body.maxSubs) || 0;
   const df = resolveDateFilter(body.publishedFilter || "any");
 
+  const videoCategoryId = String(body.videoCategoryId || "").trim();
+  const maxPages = Math.min(Math.max(parseInt(body.maxPages, 10) || MAX_PAGES_PER_ROUND, 1), MAX_PAGES_PER_ROUND);
+
   let pageToken = body.pageToken || null;
   let pages = 0, cost = 0, exhausted = false;
   const results = [];
 
-  while (pages < MAX_PAGES_PER_ROUND) {
+  while (pages < maxPages) {
     pages++;
     const sp = {
       part: "snippet", q: body.query, type: "video", maxResults: PAGE_SIZE, order: "relevance",
       relevanceLanguage: primaryLang, regionCode: primaryRegion,
-      publishedAfter: df.publishedAfter, publishedBefore: df.publishedBefore, pageToken
+      publishedAfter: df.publishedAfter, publishedBefore: df.publishedBefore, pageToken,
+      videoCategoryId
     };
     if (contentType === "shorts") sp.videoDuration = "short";
 
@@ -171,24 +175,53 @@ export async function runSearchRound(body, ctx) {
         id: v.id, title: v.snippet?.title || "(sin título)",
         channelTitle: v.snippet?.channelTitle || "", publishedAt: v.snippet?.publishedAt,
         thumbnail: v.snippet?.thumbnails?.medium?.url || v.snippet?.thumbnails?.default?.url || "",
-        views, subs, diff: views - subs, ratio: computeRatio(views, subs), durationSec
+        views, subs, diff: views - subs, ratio: computeRatio(views, subs), durationSec,
+        categoryId: v.snippet?.categoryId || ""
       });
     }
     if (!pageToken) { exhausted = true; break; }
   }
   if (!pageToken) exhausted = true;
 
-  // Log a Sheets (en segundo plano, no bloquea la respuesta)
-  if (sheetsUrl && results.length) {
+  // Log a Sheets (en segundo plano, no bloquea la respuesta). La corrida diaria pasa skipLog: escribe ella misma en "daily".
+  if (sheetsUrl && results.length && !body.skipLog) {
     const logItems = results.map((r) => ({
       id: r.id, title: r.title, channel: r.channelTitle, views: r.views, subs: r.subs,
-      ratio: r.ratio.toFixed(2), url: "https://www.youtube.com/watch?v=" + r.id, query: body.query
+      ratio: r.ratio.toFixed(2), url: "https://www.youtube.com/watch?v=" + r.id, query: body.query,
+      categoryId: r.categoryId
     }));
     const p = sheetsPost(sheetsUrl, { action: "logBatch", items: logItems });
     if (ctx && ctx.waitUntil) ctx.waitUntil(p);
   }
 
   return { results, nextPageToken: pageToken, exhausted, quotaCost: cost };
+}
+
+// --------------------------- sectores (categorías YouTube) ---------------------------
+
+const CATEGORIES_TTL = 30 * 24 * 60 * 60 * 1000;
+
+export async function getCategories(body, ctx) {
+  const regionCode = String(body.regionCode || "US").toUpperCase();
+  const hl = String(body.hl || "es");
+  const sheetsUrl = resolveSheetsUrl(ctx);
+  const cacheKey = `cats:${regionCode}:${hl}`;
+
+  if (sheetsUrl) {
+    const cached = await sheetsGet(sheetsUrl, cacheKey);
+    if (cached) return { categories: cached, quotaCost: 0, cached: true };
+  }
+
+  const d = await ytFetch("videoCategories", { part: "snippet", regionCode, hl }, body.apiKey);
+  const categories = (d.items || [])
+    .filter((c) => c.snippet?.assignable)
+    .map((c) => ({ id: c.id, title: c.snippet.title }));
+
+  if (sheetsUrl && categories.length) {
+    const p = sheetsPost(sheetsUrl, { action: "set", key: cacheKey, value: JSON.stringify(categories), exp: Date.now() + CATEGORIES_TTL });
+    if (ctx?.waitUntil) ctx.waitUntil(p);
+  }
+  return { categories, quotaCost: 1 };
 }
 
 // --------------------------- núcleo: relacionados ---------------------------

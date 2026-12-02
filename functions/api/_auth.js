@@ -150,3 +150,34 @@ export async function requireUser(context) {
   const session = await verifyToken(token, authSecret);
   return { id: session.sub, email: session.email, name: session.name || "" };
 }
+
+/** Llama a una acción del Apps Script y devuelve su JSON (lanza si ok=false). */
+export async function sheetsAction(sheetsUrl, payload, method = "POST") {
+  let res;
+  if (method === "GET") {
+    const params = new URLSearchParams(Object.entries(payload).map(([k, v]) => [k, String(v)]));
+    res = await fetch(`${sheetsUrl}${sheetsUrl.includes("?") ? "&" : "?"}${params}`);
+  } else {
+    res = await fetch(sheetsUrl, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  }
+  let data;
+  try { data = await res.json(); } catch { throw new Error("Respuesta inválida del Apps Script. ¿Actualizaste code.gs y volviste a desplegar?"); }
+  if (!data?.ok) throw new Error(data?.error || "Error del Apps Script.");
+  return data;
+}
+
+export async function readUserSettings(sheetsUrl, userId) {
+  const raw = await sheetsGet(sheetsUrl, settingsKeyForUser(userId));
+  if (!raw) return {};
+  try { return JSON.parse(raw) || {}; } catch { return {}; }
+}
+
+/** Respuesta de error uniforme: 401 para sesión, 500 para el resto. */
+export function errorJson(err) {
+  const msg = String(err?.message || err);
+  return json({ ok: false, error: msg }, /Sesion/i.test(msg) ? 401 : 500);
+}

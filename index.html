@@ -15,6 +15,8 @@
 
   <nav class="tabs">
     <button class="tab-btn active" data-tab="tabSearch" type="button">Buscador</button>
+    <button class="tab-btn" data-tab="tabDaily" type="button">Diario</button>
+    <button class="tab-btn" data-tab="tabQueries" type="button">Queries</button>
     <button class="tab-btn" data-tab="tabHistory" type="button">Historial</button>
     <button class="tab-btn" data-tab="tabSettings" type="button">Ajustes</button>
   </nav>
@@ -78,6 +80,13 @@
           <label for="minViews">Mín. vistas</label>
           <input type="number" id="minViews" min="0" step="1000" placeholder="Ej: 50000" />
         </div>
+
+        <div class="filter">
+          <label for="searchCategory">Sector (categoría YouTube)</label>
+          <select id="searchCategory" class="category-select">
+            <option value="">Todos los sectores</option>
+          </select>
+        </div>
       </div>
 
       <details class="lang-box">
@@ -132,11 +141,113 @@
       </div>
     </div>
 
+    <div id="searchChips" class="chips"></div>
     <div id="status" class="status" role="status" aria-live="polite"></div>
     <main id="results" class="results"></main>
 
     <div class="more-wrap">
       <button id="showMoreBtn" class="show-more" type="button" hidden>Mostrar más</button>
+    </div>
+  </section>
+
+  <section id="tabDaily" class="tab-panel hidden">
+    <div class="history-head">
+      <h2>Outliers de la corrida diaria</h2>
+      <button id="dailyRefreshBtn" class="ghost" type="button">Actualizar</button>
+    </div>
+    <div class="filters compact">
+      <div class="filter">
+        <label for="dailyDays">Periodo</label>
+        <select id="dailyDays">
+          <option value="1">Hoy</option>
+          <option value="7" selected>7 días</option>
+          <option value="30">30 días</option>
+        </select>
+      </div>
+      <div class="filter">
+        <label for="dailySource">Fuente de la query</label>
+        <select id="dailySource">
+          <option value="">Todas</option>
+          <option value="topical_map">Topical map</option>
+          <option value="results">Títulos outlier (bola de nieve)</option>
+          <option value="titles">Títulos importados</option>
+          <option value="manual">Manual</option>
+        </select>
+      </div>
+      <div class="filter">
+        <label for="dailySort">Ordenar por</label>
+        <select id="dailySort">
+          <option value="ratio" selected>Mayor ratio</option>
+          <option value="views">Más vistas</option>
+          <option value="date">Más recientes</option>
+        </select>
+      </div>
+    </div>
+    <div id="dailyChips" class="chips"></div>
+    <div id="dailyStatus" class="status" role="status" aria-live="polite"></div>
+    <main id="dailyResults" class="results"></main>
+  </section>
+
+  <section id="tabQueries" class="tab-panel hidden">
+    <div class="config-box">
+      <div class="config-field">
+        <label>Generar queries con topical map (Claude)</label>
+        <div class="row">
+          <select id="tmCategory" class="category-select"><option value="">Elige sector…</option></select>
+          <input type="text" id="tmSeed" placeholder="Nicho / semilla (opcional)" />
+          <input type="number" id="tmCount" min="5" max="100" value="30" class="narrow" title="Nº de queries" />
+          <button id="tmBtn" type="button">Generar</button>
+        </div>
+        <small id="tmStatus" class="hint">Usa tu prompt de Ajustes. Las queries nuevas entran a la cola con fuente “topical map”.</small>
+      </div>
+
+      <div class="config-field">
+        <label>Importar títulos (uno por línea, o CSV con el título en la 1ª columna)</label>
+        <textarea id="importTitles" rows="5" placeholder="Pega aquí tus títulos…"></textarea>
+        <div class="row">
+          <select id="importCategory" class="category-select"><option value="">Sin sector</option></select>
+          <input type="file" id="importFile" accept=".csv,.txt" />
+          <button id="importBtn" type="button">Importar</button>
+        </div>
+        <small id="importStatus" class="hint"></small>
+      </div>
+
+      <div class="config-field">
+        <label>Añadir query manual</label>
+        <div class="row">
+          <input type="text" id="manualQuery" placeholder="Ej: cómo invertir en ETFs" />
+          <select id="manualCategory" class="category-select"><option value="">Sin sector</option></select>
+          <button id="manualAddBtn" type="button">Añadir</button>
+        </div>
+        <small id="manualStatus" class="hint"></small>
+      </div>
+    </div>
+
+    <div class="history-head">
+      <h2>Cola de queries</h2>
+      <button id="queueRefreshBtn" class="ghost" type="button">Actualizar</button>
+    </div>
+    <div class="filters compact">
+      <div class="filter">
+        <label for="queueCategoryFilter">Sector</label>
+        <select id="queueCategoryFilter" class="category-select"><option value="">Todos</option></select>
+      </div>
+      <div class="filter">
+        <label for="queueStatusFilter">Estado</label>
+        <select id="queueStatusFilter">
+          <option value="">Todos</option>
+          <option value="active" selected>Activas</option>
+          <option value="paused">Pausadas</option>
+          <option value="done">Agotadas</option>
+        </select>
+      </div>
+    </div>
+    <div id="queueSummary" class="settings-note"></div>
+    <div class="table-wrap">
+      <table class="queue-table">
+        <thead><tr><th>Query</th><th>Sector</th><th>Fuente</th><th>Corridas</th><th>Hits</th><th>Última</th><th></th></tr></thead>
+        <tbody id="queueBody"></tbody>
+      </table>
     </div>
   </section>
 
@@ -204,6 +315,78 @@
         <small id="keyStatus" class="hint"></small>
       </div>
 
+      <div class="config-field">
+        <label>Claude API Key <span class="optional">(para el topical map)</span></label>
+        <div class="row">
+          <input type="password" id="claudeKey" placeholder="sk-ant-…" autocomplete="off" />
+          <button id="saveClaudeKeyBtn" type="button">Guardar</button>
+        </div>
+        <small id="claudeKeyStatus" class="hint">Se guarda en tu Sheet; el navegador solo ve los últimos 4 caracteres.</small>
+      </div>
+
+      <div class="config-field">
+        <label>Prompt de topical map</label>
+        <textarea id="topicalPrompt" rows="8"></textarea>
+        <div class="row">
+          <button id="saveTopicalPromptBtn" type="button">Guardar prompt</button>
+          <button id="resetTopicalPromptBtn" class="ghost" type="button">Usar el prompt por defecto</button>
+        </div>
+        <small id="topicalPromptStatus" class="hint">Variables: {sector}, {idioma}, {semilla}, {n}. La salida se fuerza a una lista de queries.</small>
+      </div>
+
+      <div class="config-field">
+        <label>Corrida diaria automática</label>
+        <div class="filters compact">
+          <div class="filter">
+            <label for="dailyBudget">Presupuesto (unidades/día)</label>
+            <input type="number" id="dailyBudget" min="200" max="10000" step="100" value="9000" />
+          </div>
+          <div class="filter">
+            <label for="dailyLang">Idioma / región</label>
+            <select id="dailyLang">
+              <option value="en|US">Inglés (US)</option>
+              <option value="en|GB">Inglés (UK)</option>
+              <option value="es|MX">Español (México)</option>
+              <option value="es|ES">Español (España)</option>
+              <option value="pt|BR">Portugués (Brasil)</option>
+              <option value="fr|FR">Francés</option>
+              <option value="de|DE">Alemán</option>
+            </select>
+          </div>
+          <div class="filter">
+            <label for="dailyContentType">Tipo</label>
+            <select id="dailyContentType"><option value="videos">Videos</option><option value="shorts">Shorts</option></select>
+          </div>
+          <div class="filter">
+            <label for="dailyPublished">Publicado hace</label>
+            <select id="dailyPublished">
+              <option value="7">1 semana</option>
+              <option value="30" selected>1 mes</option>
+              <option value="90">3 meses</option>
+              <option value="365">1 año</option>
+              <option value="any">Cualquiera</option>
+            </select>
+          </div>
+          <div class="filter">
+            <label for="dailyMinSubs">Mín. suscriptores</label>
+            <input type="number" id="dailyMinSubs" min="0" step="100" />
+          </div>
+          <div class="filter">
+            <label for="dailyMaxSubs">Máx. suscriptores</label>
+            <input type="number" id="dailyMaxSubs" min="0" step="100" />
+          </div>
+          <div class="filter">
+            <label for="dailyMinViews">Mín. vistas</label>
+            <input type="number" id="dailyMinViews" min="0" step="1000" />
+          </div>
+        </div>
+        <label class="sub-label">Sectores activos <span class="optional">(ninguno marcado = todos)</span></label>
+        <div id="dailyCategories" class="category-checks"></div>
+        <div class="row"><button id="saveDailyBtn" type="button">Guardar corrida diaria</button></div>
+        <small id="dailySettingsStatus" class="hint"></small>
+        <small class="hint">Tu USER_ID para las Script Properties del Apps Script: <code id="userIdLabel">—</code></small>
+      </div>
+
       <p class="settings-note">
         Cada usuario pega su propia URL de Google Apps Script para guardar historial y cuentas. Cloudflare solo hospeda la app y el secreto interno.
       </p>
@@ -214,6 +397,6 @@
     <small>YouTube Data API v3 · Filtro base: vistas ≥ suscriptores + 1.000</small>
   </footer>
 
-  <script src="app.js?v=20260623-3"></script>
+  <script src="app.js?v=20261201-1"></script>
 </body>
 </html>
