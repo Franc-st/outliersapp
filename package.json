@@ -1,15 +1,19 @@
 {
   "name": "outliers-app",
-  "version": "6.0.0",
+  "version": "7.0.0",
   "private": true,
   "scripts": {
-    "dev": "wrangler pages dev .",
-    "deploy": "wrangler pages deploy ."
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy",
+    "test": "node --test test/classify.test.mjs test/pipeline.test.mjs",
+    "db:local": "wrangler d1 migrations apply outliersapp --local",
+    "cron:dev": "wrangler dev --config workers/cron/wrangler.toml --test-scheduled"
   },
   "devDependencies": {
     "wrangler": "^3.78.0"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0"
-  }
+  },
+  "type": "module"
 }

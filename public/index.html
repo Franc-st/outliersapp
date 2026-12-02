@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Outliersapp</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <h1>OUTLIERSAPP</h1>
+      <p class="subtitle">Ideas de contenido <strong>validadas</strong> cada día.</p>
+    </div>
+    <div id="sessionBar" class="session-bar hidden">
+      <label class="ws-picker" title="Cliente">
+        <span class="sr-only">Cliente</span>
+        <select id="wsSelect"></select>
+      </label>
+      <span id="quotaPill" class="quota" title="Cuota de YouTube usada hoy en las keys de este cliente">Cuota —</span>
+      <button id="logoutBtn" class="ghost small" type="button">Salir</button>
+    </div>
+  </header>
+
+  <!-- Acceso -->
+  <section id="authView" class="auth-view hidden">
+    <div class="auth-forms">
+      <form id="loginForm" class="auth-box">
+        <h3>Entrar</h3>
+        <input type="email" name="email" placeholder="Email" autocomplete="email" required />
+        <input type="password" name="password" placeholder="Contraseña" autocomplete="current-password" required />
+        <button type="submit">Entrar</button>
+      </form>
+      <form id="registerForm" class="auth-box">
+        <h3>Crear cuenta</h3>
+        <input type="text" name="name" placeholder="Nombre" autocomplete="name" />
+        <input type="email" name="email" placeholder="Email" autocomplete="email" required />
+        <input type="password" name="password" placeholder="Contraseña (mín. 8)" autocomplete="new-password" minlength="8" required />
+        <button type="submit">Crear cuenta</button>
+      </form>
+    </div>
+    <details class="import-box">
+      <summary>¿Vienes de la versión con Google Sheets? Importa tu cuenta</summary>
+      <form id="importForm" class="auth-box">
+        <p class="hint">Copia tu usuario (misma contraseña), tu API key de YouTube, tu Claude key, tu prompt de topical map y tu historial. Se hace una sola vez.</p>
+        <input type="url" name="sheetsUrl" placeholder="https://script.google.com/macros/s/…/exec" required />
+        <input type="email" name="email" placeholder="Email de la versión anterior" autocomplete="email" required />
+        <input type="password" name="password" placeholder="Contraseña de la versión anterior" autocomplete="current-password" required />
+        <button type="submit">Importar y entrar</button>
+      </form>
+    </details>
+    <p id="authStatus" class="status" role="status" aria-live="polite"></p>
+  </section>
+
+  <!-- App -->
+  <div id="appView" class="hidden">
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn" data-tab="ideas" type="button">Ideas</button>
+      <button class="tab-btn" data-tab="search" type="button">Buscador</button>
+      <button class="tab-btn" data-tab="outliers" type="button">Outliers</button>
+      <button class="tab-btn" data-tab="queries" type="button">Queries</button>
+      <button class="tab-btn" data-tab="radar" type="button">Radar</button>
+      <button class="tab-btn" data-tab="history" type="button">Historial</button>
+      <button class="tab-btn" data-tab="settings" type="button">Configuración</button>
+    </nav>
+    <main>
+      <section id="tab-ideas" class="tab-panel" data-tab="ideas"></section>
+      <section id="tab-search" class="tab-panel hidden" data-tab="search"></section>
+      <section id="tab-outliers" class="tab-panel hidden" data-tab="outliers"></section>
+      <section id="tab-queries" class="tab-panel hidden" data-tab="queries"></section>
+      <section id="tab-radar" class="tab-panel hidden" data-tab="radar"></section>
+      <section id="tab-history" class="tab-panel hidden" data-tab="history"></section>
+      <section id="tab-settings" class="tab-panel hidden" data-tab="settings"></section>
+    </main>
+  </div>
+</body>
+</html>

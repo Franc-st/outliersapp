@@ -1,21 +1,11 @@
-import { getConfig, getUserByEmail, hashPassword, json, normalizeEmail, publicUser, signToken } from "../_auth.js";
+import { Budget, Db, HttpError, handle, hashPassword, json, normalizeEmail, readJson, requireSecret, safeEqual, signToken } from "../../../lib/core.js";
 
-export async function onRequestPost(context) {
-  try {
-    const { sheetsUrl, authSecret } = getConfig(context);
-    const body = await context.request.json();
-    const email = normalizeEmail(body.email);
-    const password = String(body.password || "");
-    const user = await getUserByEmail(sheetsUrl, email);
-
-    if (!user) return json({ ok: false, error: "Email o contraseña incorrectos." }, 401);
-    const passwordHash = await hashPassword(password, user.salt);
-    if (passwordHash !== user.passwordHash) return json({ ok: false, error: "Email o contraseña incorrectos." }, 401);
-
-    const safeUser = publicUser(user);
-    const token = await signToken(safeUser, authSecret);
-    return json({ ok: true, token, user: safeUser });
-  } catch (err) {
-    return json({ ok: false, error: String(err.message || err) }, 500);
-  }
-}
+export const onRequestPost = handle(async ({ env, request }) => {
+  const db = new Db(env.DB, new Budget());
+  const body = await readJson(request);
+  const row = await db.first("SELECT id, email, name, salt, password_hash FROM users WHERE email = ?", normalizeEmail(body.email));
+  const hash = await hashPassword(String(body.password || ""), row?.salt || "x");
+  if (!row || !(await safeEqual(hash, row.password_hash))) throw new HttpError(401, "Email o contraseña incorrectos.");
+  const user = { id: row.id, email: row.email, name: row.name || "" };
+  return json({ ok: true, token: await signToken(user, requireSecret(env, "AUTH_SECRET")), user });
+});

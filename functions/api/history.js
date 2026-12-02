@@ -1,66 +1,37 @@
-import { getConfig, historyKeyForUser, json, requireUser, sheetsGet, sheetsSet } from "./_auth.js";
+/** Historial del buscador manual (sincronizado entre dispositivos). */
+import { authed, handle, json, readJson } from "../../lib/core.js";
 
-function parseHistory(raw) {
-  if (!raw) return { updatedAt: "", groups: [] };
+function parse(raw) {
   try {
-    const parsed = JSON.parse(raw);
-    return {
-      updatedAt: parsed.updatedAt || "",
-      groups: Array.isArray(parsed.groups) ? parsed.groups : []
-    };
+    const p = JSON.parse(raw || "{}");
+    return { updatedAt: p.updatedAt || "", groups: Array.isArray(p.groups) ? p.groups : [] };
   } catch {
     return { updatedAt: "", groups: [] };
   }
 }
 
-function isStaleUpdate(incomingUpdatedAt, currentUpdatedAt) {
-  if (!incomingUpdatedAt || !currentUpdatedAt) return false;
-  return new Date(incomingUpdatedAt).getTime() < new Date(currentUpdatedAt).getTime();
-}
+export const onRequestGet = handle(async (context) => {
+  const ctx = await authed(context);
+  const row = await ctx.db.first("SELECT data FROM search_history WHERE user_id = ?", ctx.user.id);
+  return json({ ok: true, ...parse(row?.data) });
+});
 
-export async function onRequestGet(context) {
-  try {
-    const user = await requireUser(context);
-    const { sheetsUrl } = getConfig(context);
-    const raw = await sheetsGet(sheetsUrl, historyKeyForUser(user.id));
-    const parsed = parseHistory(raw);
-    return json({ ok: true, updatedAt: parsed.updatedAt, groups: parsed.groups });
-  } catch (err) {
-    return json({ ok: false, error: String(err.message || err) }, 401);
-  }
-}
+export const onRequestPost = handle(async (context) => {
+  const ctx = await authed(context);
+  const body = await readJson(context.request);
+  const updatedAt = body.updatedAt || new Date().toISOString();
+  const row = await ctx.db.first("SELECT updated_at FROM search_history WHERE user_id = ?", ctx.user.id);
+  if (row?.updated_at && new Date(updatedAt) < new Date(row.updated_at)) return json({ ok: true, skipped: true, updatedAt: row.updated_at });
+  const groups = Array.isArray(body.groups) ? body.groups.slice(0, 200) : [];
+  await ctx.db.run("INSERT OR REPLACE INTO search_history (user_id, data, updated_at) VALUES (?, ?, ?)",
+    ctx.user.id, JSON.stringify({ updatedAt, groups }), updatedAt);
+  return json({ ok: true, updatedAt });
+});
 
-export async function onRequestPost(context) {
-  try {
-    const user = await requireUser(context);
-    const { sheetsUrl } = getConfig(context);
-    const body = await context.request.json();
-    const key = historyKeyForUser(user.id);
-    const current = parseHistory(await sheetsGet(sheetsUrl, key));
-    const updatedAt = body.updatedAt || new Date().toISOString();
-    if (isStaleUpdate(updatedAt, current.updatedAt)) {
-      return json({ ok: true, skipped: true, updatedAt: current.updatedAt });
-    }
-    const groups = Array.isArray(body.groups) ? body.groups : [];
-    await sheetsSet(sheetsUrl, key, JSON.stringify({ updatedAt, groups }));
-    return json({ ok: true, updatedAt });
-  } catch (err) {
-    return json({ ok: false, error: String(err.message || err) }, 401);
-  }
-}
-
-export async function onRequestDelete(context) {
-  try {
-    const user = await requireUser(context);
-    const { sheetsUrl } = getConfig(context);
-    let updatedAt = new Date().toISOString();
-    try {
-      const body = await context.request.json();
-      updatedAt = body.updatedAt || updatedAt;
-    } catch {}
-    await sheetsSet(sheetsUrl, historyKeyForUser(user.id), JSON.stringify({ updatedAt, groups: [] }));
-    return json({ ok: true, updatedAt });
-  } catch (err) {
-    return json({ ok: false, error: String(err.message || err) }, 401);
-  }
-}
+export const onRequestDelete = handle(async (context) => {
+  const ctx = await authed(context);
+  const updatedAt = new Date().toISOString();
+  await ctx.db.run("INSERT OR REPLACE INTO search_history (user_id, data, updated_at) VALUES (?, ?, ?)",
+    ctx.user.id, JSON.stringify({ updatedAt, groups: [] }), updatedAt);
+  return json({ ok: true, updatedAt });
+});

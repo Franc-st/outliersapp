@@ -1,0 +1,15 @@
+# Worker programado: procesa la cola de trabajos (búsquedas, radar, líneas base, ideas). Ver DEPLOY.md.
+name = "outliersapp-cron"
+main = "index.js"
+compatibility_date = "2025-07-01"
+
+[triggers]
+# Cada 2 minutos: cada ejecución respeta el límite gratis de 50 subpeticiones y termina.
+crons = ["*/2 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "outliersapp"
+# El mismo id que en ../../wrangler.toml
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "../../migrations"

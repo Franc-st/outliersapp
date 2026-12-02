@@ -1,16 +1,22 @@
-import { runRelated } from "./_youtube.js";
-import { json, requireUser } from "./_auth.js";
+/** Relacionados: busca el tema de un outlier (su título como query) y clasifica lo que aparece. */
+import { HttpError, handle, json, readJson } from "../../lib/core.js";
+import { titleToQuery } from "../../lib/classify.js";
+import { searchAndEvaluate } from "../../lib/engine.js";
+import { approvedMatcher, wsContext } from "../../lib/http.js";
 
-export async function onRequestPost(context) {
+export const onRequestPost = handle(async (context) => {
+  const { ctx, ws } = await wsContext(context);
+  const body = await readJson(context.request);
+  const q = titleToQuery(body.title);
+  if (!q) throw new HttpError(400, "Falta el título del video.");
+  const match = await approvedMatcher(ctx, ws.id);
+  let res;
   try {
-    await requireUser(context);
-    const body = await context.request.json();
-    if (!body || !body.apiKey) return json({ ok: false, error: "Falta la API Key." }, 400);
-    if (!body.videoId || !body.title) return json({ ok: false, error: "Faltan datos del vídeo." }, 400);
-    const result = await runRelated(body, context);
-    return json({ ok: true, ...result });
-  } catch (err) {
-    const msg = String(err.message || err);
-    return json({ ok: false, error: msg }, msg.includes("Sesion") ? 401 : 500);
+    res = await searchAndEvaluate(ctx, ws, { query: q, categoryId: String(body.categoryId || ""), via: "related" });
+  } finally {
+    await ctx.yt.flush();
   }
-}
+  const outliers = res.outliers.filter((o) => o.id !== body.videoId)
+    .map((o) => ({ ...o, approved: match(o.title) })).sort((a, b) => b.score - a.score);
+  return json({ ok: true, query: q, outliers, stats: res.stats, quotaCost: ctx.yt.spent });
+});
