@@ -11,5 +11,5 @@ crons = ["*/2 * * * *"]
 binding = "DB"
 database_name = "outliersapp"
 # El mismo id que en ../../wrangler.toml
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "f30081e2-653a-42f6-9fc2-5ce4ffa4bd75"
 migrations_dir = "../../migrations"
