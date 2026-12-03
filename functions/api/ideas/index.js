@@ -18,12 +18,12 @@ export const onRequestGet = handle(async (context) => {
     case "medium": where = "status = 'medium'"; args = []; order = "revisit_at"; break;
     case "approved": where = "status = 'approved'"; args = []; order = "decided_at DESC"; break;
     case "never": where = "status = 'never'"; args = []; order = "decided_at DESC"; break;
-    case "day": where = "day = ?"; args = [p.get("day") || today]; break;
+    case "day": where = "day = ? AND status <> 'discarded'"; args = [p.get("day") || today]; break;
     default: throw new HttpError(400, "Vista desconocida.");
   }
   const [rows, days, counts] = await Promise.all([
     ctx.db.all(`SELECT * FROM ideas WHERE workspace_id = ? AND ${where} ORDER BY ${order} LIMIT 200`, ws.id, ...args),
-    ctx.db.all("SELECT day, COUNT(*) AS n FROM ideas WHERE workspace_id = ? AND day >= ? GROUP BY day ORDER BY day DESC", ws.id, addDays(today, -60)),
+    ctx.db.all("SELECT day, COUNT(*) AS n FROM ideas WHERE workspace_id = ? AND day >= ? AND status <> 'discarded' GROUP BY day ORDER BY day DESC", ws.id, addDays(today, -60)),
     ctx.db.all("SELECT status, COUNT(*) AS n FROM ideas WHERE workspace_id = ? GROUP BY status", ws.id)
   ]);
 

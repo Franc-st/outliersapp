@@ -46,9 +46,10 @@ export function duration(sec) {
 }
 
 export const CLASSES = {
-  emergente: { label: "Emergente", hint: "Canal sin monetizar con muchas vistas: el tema tira solo." },
-  nuevo_monetizado: { label: "Nuevo monetizado", hint: "Canal de ≤ 12 meses que ya monetiza y supera su media." },
-  consolidado: { label: "Consolidado", hint: "Canal establecido que supera su media y su propia audiencia." }
+  emergente: { label: "Emergente", hint: "Canal sin monetizar (menos de 1.000 subs) con un video de 100.000+ vistas y una línea base de al menos 1.000." },
+  nuevo_monetizado: { label: "Nuevo monetizado", hint: "1.000 a 50.000 subs, publicando desde hace 6 meses o menos, y un video 3× o más sobre su media." },
+  consolidado_mediano: { label: "Consolidado mediano", hint: "1.000 a 50.000 subs, publicando desde hace más de 6 meses, y un video 3× o más sobre su media." },
+  consolidado: { label: "Consolidado grande", hint: "Más de 50.000 subs y un video 3× o más sobre su media." }
 };
 
 export function clsBadge(cls) {

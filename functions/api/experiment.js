@@ -39,7 +39,7 @@ export const onRequestPost = handle(async (context) => {
         }
         if (!baselineFresh(ch)) neu = { decision: "skipped", reason: "sin presupuesto para la línea base; reintenta este video" };
         else {
-          const r = finalize(v, pre, ch.baseline, cfg);
+          const r = finalize(v, pre, ch, cfg, now);
           neu = r.decision === "outlier"
             ? { decision: "outlier", cls: r.cls, score: r.score, z: r.z, basis: r.basis, median: r.median, mega: r.mega }
             : { decision: "reject", reason: r.reason, cls: pre.cls };
@@ -47,7 +47,7 @@ export const onRequestPost = handle(async (context) => {
       }
       rows.push({
         id: v.id, title: v.title, thumb: v.thumb, views: v.views, publishedAt: v.publishedAt, durationSec: v.durationSec,
-        channelTitle: ch?.title || "", subs, channelPublishedAt: ch?.publishedAt || null, old, new: neu
+        channelTitle: ch?.title || "", subs, channelPublishedAt: ch?.firstUploadAt || ch?.publishedAt || null, old, new: neu
       });
     }
     await saveChannels(ctx, map.values());

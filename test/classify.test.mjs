@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_THRESHOLDS as T, buildBaselineLists, finalize, precheck, scoreAgainst, titleToQuery, tokens, jaccard, parseISODuration
+  DEFAULT_THRESHOLDS as T, buildBaselineLists, finalize, isHot, midClass, precheck, scoreAgainst, titleToQuery, tokens, jaccard, parseISODuration
 } from "../lib/classify.js";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
@@ -18,7 +18,7 @@ function uploads(n, views, { short = false, startDay = 10 } = {}) {
 function run(video, channel, uploadList) {
   const pre = precheck(video, channel, T, NOW, { contentType: "both" });
   if (pre.decision !== "needsBaseline") return pre;
-  return finalize(video, pre, buildBaselineLists(uploadList, NOW, T), T);
+  return finalize(video, pre, { ...channel, baseline: buildBaselineLists(uploadList, NOW, T) }, T, NOW);
 }
 
 test("canal de búsqueda: todos sus videos hacen 10× sus subs → no es outlier", () => {
@@ -28,7 +28,7 @@ test("canal de búsqueda: todos sus videos hacen 10× sus subs → no es outlier
   assert.equal(r.decision, "reject");
 });
 
-test("consolidado real: 8× su mediana y supera a su audiencia", () => {
+test("consolidado grande: más de 50k subs y 8× su mediana", () => {
   const channel = { subs: 200000, publishedAt: monthsAgo(60) };
   const video = { id: "v1", views: 800000, publishedAt: daysAgo(15), durationSec: 900 };
   const r = run(video, channel, uploads(30, 100000));
@@ -37,10 +37,24 @@ test("consolidado real: 8× su mediana y supera a su audiencia", () => {
   assert.ok(r.score > 7 && r.z > 2.5);
 });
 
-test("consolidado con vistas por debajo de sus subs → descartado sin gastar línea base", () => {
+test("consolidado grande con vistas por debajo de sus subs sí cuenta si supera su media", () => {
   const channel = { subs: 500000, publishedAt: monthsAgo(60) };
-  const video = { id: "v1", views: 300000, publishedAt: daysAgo(15), durationSec: 900 };
-  const r = precheck(video, channel, T, NOW);
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
+  const r = run(video, channel, uploads(30, 20000));
+  assert.equal(r.decision, "outlier");
+  assert.equal(r.cls, "consolidado");
+});
+
+test("línea base por debajo de 3.000 vistas → descartado", () => {
+  const channel = { subs: 20000, publishedAt: monthsAgo(40) };
+  const video = { id: "v1", views: 30000, publishedAt: daysAgo(15), durationSec: 900 };
+  const r = run(video, channel, uploads(30, 2000));
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /línea base baja/);
+});
+
+test("filtro gratis: menos de 9.000 vistas en canal monetizado se descarta sin pedir línea base", () => {
+  const r = precheck({ id: "v", views: 8000, publishedAt: daysAgo(15), durationSec: 600 }, { subs: 2000, publishedAt: monthsAgo(40) }, T, NOW);
   assert.equal(r.decision, "reject");
 });
 
@@ -54,36 +68,62 @@ test("video demasiado reciente (< 7 días) se descarta", () => {
   assert.equal(r.decision, "reject");
 });
 
-test("emergente: 300 subs y 250k vistas", () => {
-  const r = precheck({ id: "v", views: 250000, publishedAt: daysAgo(20), durationSec: 600 }, { subs: 300, publishedAt: monthsAgo(3) }, T, NOW);
+test("emergente: 300 subs, 150k vistas y línea base de 2.000", () => {
+  const r = run({ id: "v", views: 150000, publishedAt: daysAgo(20), durationSec: 600 }, { subs: 300, publishedAt: monthsAgo(3) }, uploads(8, 2000));
   assert.equal(r.decision, "outlier");
   assert.equal(r.cls, "emergente");
 });
 
-test("canal sin monetizar con pocas vistas no entra", () => {
-  const r = precheck({ id: "v", views: 50000, publishedAt: daysAgo(20), durationSec: 600 }, { subs: 300, publishedAt: monthsAgo(3) }, T, NOW);
+test("emergente con línea base menor de 1.000 vistas → descartado", () => {
+  const r = run({ id: "v", views: 150000, publishedAt: daysAgo(20), durationSec: 600 }, { subs: 300, publishedAt: monthsAgo(3) }, uploads(8, 400));
   assert.equal(r.decision, "reject");
 });
 
-test("nuevo monetizado de 8 meses, outlier contra su canal", () => {
-  const channel = { subs: 4000, publishedAt: monthsAgo(8) };
+test("emergente con un solo video no se puede comprobar → descartado", () => {
+  const r = run({ id: "v", views: 150000, publishedAt: daysAgo(20), durationSec: 600 }, { subs: 300, publishedAt: monthsAgo(3) }, uploads(1, 5000));
+  assert.equal(r.decision, "reject");
+});
+
+test("canal sin monetizar con menos de 100k vistas no entra", () => {
+  const r = precheck({ id: "v", views: 90000, publishedAt: daysAgo(20), durationSec: 600 }, { subs: 300, publishedAt: monthsAgo(3) }, T, NOW);
+  assert.equal(r.decision, "reject");
+});
+
+test("nuevo monetizado: primer video hace 4 meses aunque la cuenta es de 2018", () => {
+  const channel = { subs: 8000, publishedAt: monthsAgo(96), firstUploadAt: monthsAgo(4) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(20, 8000));
   assert.equal(r.decision, "outlier");
   assert.equal(r.cls, "nuevo_monetizado");
 });
 
+test("consolidado mediano: 20k subs y publicando desde hace 2 años", () => {
+  const channel = { subs: 20000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
+  const r = run(video, channel, uploads(30, 8000));
+  assert.equal(r.decision, "outlier");
+  assert.equal(r.cls, "consolidado_mediano");
+});
+
+test("sin fecha de primer video se usa la creación del canal", () => {
+  assert.equal(midClass({ publishedAt: monthsAgo(3) }, T, NOW), "nuevo_monetizado");
+  assert.equal(midClass({ publishedAt: monthsAgo(9) }, T, NOW), "consolidado_mediano");
+  assert.equal(midClass({ publishedAt: monthsAgo(9), firstUploadAt: monthsAgo(5) }, T, NOW), "nuevo_monetizado");
+});
+
 test("nuevo monetizado con pocos videos usa el respaldo vistas/subs", () => {
   const channel = { subs: 2000, publishedAt: monthsAgo(4) };
   const video = { id: "v1", views: 20000, publishedAt: daysAgo(12), durationSec: 700 };
-  const r = run(video, channel, uploads(4, 3000));
+  const r = run(video, channel, uploads(4, 4000));
   assert.equal(r.decision, "outlier");
   assert.equal(r.basis, "subs");
 });
 
-test("canal de 13 meses con 4k subs se evalúa como consolidado", () => {
-  const r = precheck({ id: "v", views: 90000, publishedAt: daysAgo(12), durationSec: 700 }, { subs: 4000, publishedAt: monthsAgo(13) }, T, NOW);
-  assert.equal(r.cls, "consolidado");
+test("canal en racha por crecimiento de suscriptores", () => {
+  assert.equal(isHot({ subs: 12000, subs7d: 10000, subs30d: null }, T), true);
+  assert.equal(isHot({ subs: 10100, subs7d: 10000, subs30d: 9800 }, T), false);
+  assert.equal(isHot({ subs: 3000, subs7d: null, subs30d: 2400 }, T), true);
+  assert.equal(isHot({ subs: 500, subs7d: 300, subs30d: null }, T), true);
 });
 
 test("shorts y largos no se mezclan en la línea base", () => {
@@ -105,7 +145,7 @@ test("filtro de formato", () => {
   const ch = { subs: 300, publishedAt: monthsAgo(3) };
   const shortVid = { id: "s", views: 300000, publishedAt: daysAgo(20), durationSec: 30 };
   assert.equal(precheck(shortVid, ch, T, NOW, { contentType: "videos" }).decision, "reject");
-  assert.equal(precheck(shortVid, ch, T, NOW, { contentType: "shorts" }).decision, "outlier");
+  assert.equal(precheck(shortVid, ch, T, NOW, { contentType: "shorts" }).decision, "needsBaseline");
 });
 
 test("utilidades de texto y duración", () => {

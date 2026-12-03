@@ -13,7 +13,7 @@ export const onRequestGet = handle(async (context) => {
     [`SELECT k.label, k.last4, k.daily_quota, k.enabled, k.exhausted_day, COALESCE(u.units, 0) AS used
       FROM yt_keys k LEFT JOIN key_usage u ON u.key_id = k.id AND u.day = ? WHERE k.workspace_id = ?`, quotaDay(), ws.id],
     [`SELECT
-        (SELECT COUNT(*) FROM outliers WHERE workspace_id = ?1 AND day = ?2) AS outliers_today,
+        (SELECT COUNT(*) FROM outliers WHERE workspace_id = ?1 AND day = ?2 AND discarded = 0) AS outliers_today,
         (SELECT COUNT(*) FROM pending WHERE workspace_id = ?1) AS pending,
         (SELECT COUNT(*) FROM ideas WHERE workspace_id = ?1 AND status = 'new') AS ideas_new,
         (SELECT COUNT(*) FROM queries WHERE workspace_id = ?1 AND status = 'active') AS queries_active,

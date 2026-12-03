@@ -6,7 +6,7 @@
  * DELETE ?channelId=
  */
 import { HttpError, handle, json, nowIso, readJson } from "../../lib/core.js";
-import { ageMonths } from "../../lib/classify.js";
+import { channelActiveMonths, isHot } from "../../lib/classify.js";
 import { loadChannels, saveChannels } from "../../lib/engine.js";
 import { intParam, query, wsContext } from "../../lib/http.js";
 
@@ -19,23 +19,26 @@ export const onRequestGet = handle(async (context) => {
   if (p.has("category")) { where.push("w.category_id = ?"); args.push(p.get("category")); }
   if (p.get("active") === "1") where.push("w.active = 1");
   const rows = await ctx.db.all(
-    `SELECT w.*, c.title, c.thumb, c.subs, c.published_at, c.video_count,
+    `SELECT w.*, c.title, c.thumb, c.subs, c.published_at, c.first_upload_at, c.video_count,
        (SELECT s.subs FROM channel_snapshots s WHERE s.channel_id = c.id AND s.day <= date('now', '-7 day') ORDER BY s.day DESC LIMIT 1) AS subs_7d,
        (SELECT s.subs FROM channel_snapshots s WHERE s.channel_id = c.id AND s.day <= date('now', '-30 day') ORDER BY s.day DESC LIMIT 1) AS subs_30d
      FROM watched_channels w LEFT JOIN channels c ON c.id = w.channel_id
      WHERE ${where.join(" AND ")} ORDER BY COALESCE(w.last_outlier_at, '') DESC, w.outliers DESC LIMIT ?`,
     ...args, intParam(p.get("limit"), 500, 1, 2000));
-  return json({
-    ok: true,
-    channels: rows.map((r) => ({
-      id: r.channel_id, title: r.title, thumb: r.thumb, subs: r.subs, videoCount: r.video_count,
-      ageMonths: r.published_at ? Math.round(ageMonths(r.published_at, Date.now()) * 10) / 10 : null,
-      growth7d: r.subs_7d != null && r.subs != null ? r.subs - r.subs_7d : null,
-      growth30d: r.subs_30d != null && r.subs != null ? r.subs - r.subs_30d : null,
-      categoryId: r.category_id, cls: r.cls, addedVia: r.added_via, active: !!r.active, outliers: r.outliers,
-      lastChecked: r.last_checked, lastOutlierAt: r.last_outlier_at
-    }))
-  });
+  const cfg = ws.settings.thresholds;
+  let channels = rows.map((r) => ({
+    id: r.channel_id, title: r.title, thumb: r.thumb, subs: r.subs, videoCount: r.video_count,
+    ageMonths: r.published_at || r.first_upload_at
+      ? Math.round(channelActiveMonths({ publishedAt: r.published_at, firstUploadAt: r.first_upload_at }, Date.now()) * 10) / 10 : null,
+    growth7d: r.subs_7d != null && r.subs != null ? r.subs - r.subs_7d : null,
+    growth30d: r.subs_30d != null && r.subs != null ? r.subs - r.subs_30d : null,
+    hot: isHot({ subs: r.subs, subs7d: r.subs_7d, subs30d: r.subs_30d }, cfg),
+    categoryId: r.category_id, cls: r.cls, addedVia: r.added_via, active: !!r.active, outliers: r.outliers,
+    lastChecked: r.last_checked, lastOutlierAt: r.last_outlier_at
+  }));
+  if (p.get("hot") === "1") channels = channels.filter((c) => c.hot);
+  channels.sort((a, b) => Number(b.hot) - Number(a.hot));
+  return json({ ok: true, channels, hotCount: channels.filter((c) => c.hot).length });
 });
 
 async function resolveChannelId(ctx, input) {

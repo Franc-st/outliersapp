@@ -5,7 +5,7 @@
  */
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getPlatformProxy } from "wrangler";
@@ -24,13 +24,16 @@ const CHANNELS = {
   UC_big: { subs: 100000, published: iso(3000), base: 20000 },     // consolidado con un outlier real
   UC_search: { subs: 5000, published: iso(2500), base: 60000 },    // canal "de búsqueda": todo rinde 12× subs
   UC_emerg: { subs: 300, published: iso(150), base: 2000 },        // emergente
-  UC_new: { subs: 3000, published: iso(240), base: 4000 }          // nuevo monetizado (8 meses)
+  UC_new: { subs: 3000, published: iso(240), base: 4000 },         // nuevo monetizado (empezó a publicar hace ~5 meses)
+  UC_low: { subs: 20000, published: iso(2000), base: 1500 },       // línea base por debajo de 3.000 → se descarta
+  UC_page: { subs: 9000, published: iso(100), custom: true }       // 120 videos: el primero hace ~250 días (hay que pasar páginas)
 };
 const VIDEOS = {};
 function addVideo(id, ch, views, daysAgo, dur = "PT10M") {
   VIDEOS[id] = { id, ch, views, published: iso(daysAgo), dur };
 }
 for (const [ch, c] of Object.entries(CHANNELS)) {
+  if (c.custom) continue;
   for (let i = 0; i < 30; i++) addVideo(`${ch}_b${i}`, ch, Math.round(c.base * (0.7 + ((i * 37) % 60) / 100)), 10 + i * 5);
 }
 addVideo("vid_big_outlier", "UC_big", 400000, 20);
@@ -38,6 +41,9 @@ addVideo("vid_search_normal", "UC_search", 70000, 20);
 addVideo("vid_emergent", "UC_emerg", 250000, 30);
 addVideo("vid_new_outlier", "UC_new", 60000, 15);
 addVideo("vid_too_recent", "UC_big", 900000, 2);
+addVideo("vid_low", "UC_low", 60000, 20);
+for (let i = 0; i < 120; i++) addVideo(`UC_page_b${i}`, "UC_page", 10000 + (i % 7) * 500, 10 + i * 2);
+addVideo("vid_page", "UC_page", 200000, 20);
 
 const videoItem = (v) => ({
   id: v.id,
@@ -66,7 +72,12 @@ function youtube(url) {
   }
   if (ep === "playlistItems") {
     const ch = p.get("playlistId").slice(2);
-    return { items: Object.values(VIDEOS).filter((v) => v.ch === ch).slice(0, 50).map((v) => ({ contentDetails: { videoId: v.id, videoPublishedAt: v.published } })) };
+    const all = Object.values(VIDEOS).filter((v) => v.ch === ch).sort((a, b) => b.published.localeCompare(a.published));
+    const from = Number(p.get("pageToken") || 0);
+    return {
+      items: all.slice(from, from + 50).map((v) => ({ contentDetails: { videoId: v.id, videoPublishedAt: v.published } })),
+      nextPageToken: from + 50 < all.length ? String(from + 50) : undefined
+    };
   }
   return { items: [] };
 }
@@ -91,8 +102,10 @@ before(async () => {
   dir = mkdtempSync(join(tmpdir(), "outliers-d1-"));
   proxy = await getPlatformProxy({ configPath: "wrangler.toml", persist: { path: dir } });
   env = { DB: proxy.env.DB, ENC_KEY: "clave-de-prueba", AUTH_SECRET: "secreto-de-prueba" }; // pragma: allow-secret
-  const sql = readFileSync("migrations/0001_init.sql", "utf8").replace(/--[^\n]*/g, "");
-  for (const stmt of sql.split(";").map((s) => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
+  for (const file of readdirSync("migrations").filter((f) => f.endsWith(".sql")).sort()) {
+    const sql = readFileSync(join("migrations", file), "utf8").replace(/--[^\n]*/g, "");
+    for (const stmt of sql.split(";").map((s) => s.trim()).filter(Boolean)) await env.DB.prepare(stmt).run();
+  }
 
   globalThis.fetch = async (input, init) => {
     const url = new URL(typeof input === "string" ? input : input.url);
@@ -189,4 +202,40 @@ test("el radar revisa canales vigilados y registra snapshots", async () => {
   const checked = await all("SELECT COUNT(*) AS n FROM watched_channels WHERE last_checked IS NOT NULL");
   assert.equal(checked[0].n, 3);
   assert.ok(log.subrequests <= 45);
+});
+
+test("reclasifica lo guardado: re-etiqueta, descarta lo que no llega a la línea base y oculta ideas sin respaldo", async () => {
+  const now = nowIso();
+  const add = (id, ch, views, cls) => [
+    env.DB.prepare(`INSERT OR IGNORE INTO videos (id, channel_id, title, thumb, published_at, duration_sec, category_id, views, likes, comments, updated_at)
+      VALUES (?, ?, ?, '', ?, 600, '27', ?, 0, 0, ?)`).bind(id, ch, `Título ${id}`, VIDEOS[id].published, views, now),
+    env.DB.prepare(`INSERT OR REPLACE INTO outliers (workspace_id, video_id, cls, score, z, basis, views_per_sub, mega, via, query, category_id, day, first_seen)
+      VALUES ('w1', ?, ?, 5, 3, 'canal', 3, 0, 'search', '', '27', ?, ?)`).bind(id, cls, now.slice(0, 10), now)
+  ];
+  await env.DB.batch([
+    ...add("vid_low", "UC_low", 60000, "consolidado"),
+    ...add("vid_page", "UC_page", 200000, "consolidado"),
+    env.DB.prepare("UPDATE outliers SET needs_reclass = 1, cls = 'consolidado'"),
+    env.DB.prepare(`INSERT INTO ideas (id, workspace_id, day, title, source_videos, classes, status, created_at)
+      VALUES ('i_low', 'w1', ?, 'Idea sin respaldo', '["vid_low"]', '["consolidado"]', 'new', ?)`).bind(now.slice(0, 10), now),
+    env.DB.prepare(`INSERT INTO jobs (workspace_id, type, payload, run_after, created_at, updated_at) VALUES ('w1', 'reclassify', '{}', ?, ?, ?)`).bind(iso(1), now, now)
+  ]);
+  for (let i = 0; i < 6; i++) {
+    const log = await tick(env, { workspaceId: "w1" });
+    assert.equal(log.errors.length, 0, JSON.stringify(log.errors));
+    const left = await all("SELECT COUNT(*) AS n FROM jobs WHERE type = 'reclassify' AND status = 'queued'");
+    if (!left[0].n) break;
+  }
+  const out = Object.fromEntries((await all("SELECT video_id, cls, discarded, discard_reason FROM outliers WHERE workspace_id = 'w1'")).map((o) => [o.video_id, o]));
+  assert.equal(out.vid_low.discarded, 1, "línea base de 1.500 < 3.000");
+  assert.match(out.vid_low.discard_reason, /línea base baja/);
+  assert.equal(out.vid_big_outlier.cls, "consolidado");
+  assert.equal(out.vid_emergent.cls, "emergente");
+  assert.equal(out.vid_new_outlier.cls, "nuevo_monetizado");
+  assert.equal(out.vid_page.cls, "consolidado_mediano", "su primer video tiene ~250 días aunque el canal se creó hace 100");
+  assert.equal(out.vid_page.discarded, 0);
+  const ch = (await all("SELECT first_upload_at FROM channels WHERE id = 'UC_page'"))[0];
+  assert.ok(ch.first_upload_at < iso(200), `primer video: ${ch.first_upload_at}`);
+  assert.equal((await all("SELECT status FROM ideas WHERE id = 'i_low'"))[0].status, "discarded");
+  assert.equal((await all("SELECT COUNT(*) AS n FROM outliers WHERE needs_reclass = 1"))[0].n, 0);
 });

@@ -225,16 +225,21 @@ function sectionApproved(cats) {
 // --- Umbrales ---------------------------------------------------------------
 const THRESHOLDS = [
   ["monetization", "Umbral de monetización (subs)", "1.000 hoy; súbelo si YouTube cambia el requisito."],
-  ["emergentMinViews", "Emergente: vistas mínimas", "Canales bajo el umbral con al menos estas vistas."],
-  ["newMaxSubs", "Nuevo monetizado: subs máximos", ""],
-  ["newMaxAgeMonths", "Nuevo monetizado: antigüedad máx. (meses)", ""],
+  ["emergentMinViews", "Emergente: vistas mínimas del video", "Canales bajo el umbral de monetización con al menos estas vistas."],
+  ["emergentMinBaseline", "Emergente: línea base mínima (vistas)", "Vistas típicas mínimas del canal emergente."],
+  ["minBaseline", "Resto de clases: línea base mínima (vistas)", "Canales con vistas típicas por debajo se descartan."],
+  ["newMaxSubs", "Nuevo / mediano: subs máximos", "Por encima, el canal es consolidado grande."],
+  ["newMaxAgeMonths", "Nuevo monetizado: meses desde su primer video", "Más tiempo publicando = consolidado mediano."],
   ["minScore", "Outlier: ×mínimo sobre su mediana", ""],
   ["minZ", "Outlier: z robusto mínimo", "Cuántas desviaciones sobre lo normal del canal."],
   ["megaScore", "Mega: ×mínimo", ""],
-  ["consolidatedMinViewsPerSub", "Consolidado: vistas ÷ subs mínimo", "1 = el video supera a su propia audiencia."],
   ["fallbackRatio", "Sin línea base: vistas ÷ subs mínimo", "Para canales con menos de 10 videos comparables."],
   ["minAgeDays", "Edad mínima del video (días)", ""],
-  ["maxAgeDays", "Edad máxima del video (días)", ""]
+  ["maxAgeDays", "Edad máxima del video (días)", ""],
+  ["hotPct7", "Radar en racha: % de subs en 7 días", ""],
+  ["hotMin7", "Radar en racha: subs mínimos en 7 días", ""],
+  ["hotPct30", "Radar en racha: % de subs en 30 días", ""],
+  ["hotMin30", "Radar en racha: subs mínimos en 30 días", ""]
 ];
 
 function sectionThresholds(s, d) {
