@@ -37,12 +37,28 @@ test("consolidado grande: más de 50k subs y 8× su mediana", () => {
   assert.ok(r.score > 7 && r.z > 2.5);
 });
 
-test("consolidado grande con vistas por debajo de sus subs sí cuenta si supera su media", () => {
+test("consolidado grande con vistas por debajo de sus subs → descartado aunque supere su media", () => {
   const channel = { subs: 500000, publishedAt: monthsAgo(60) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
   const r = run(video, channel, uploads(30, 20000));
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /suscriptores/);
+});
+
+test("consolidado mediano con vistas por debajo de sus subs → descartado", () => {
+  const channel = { subs: 45000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
+  const video = { id: "v1", views: 40000, publishedAt: daysAgo(12), durationSec: 700 };
+  const r = run(video, channel, uploads(30, 8000));
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /suscriptores/);
+});
+
+test("nuevo monetizado no necesita superar sus subs", () => {
+  const channel = { subs: 45000, publishedAt: monthsAgo(4), firstUploadAt: monthsAgo(4) };
+  const video = { id: "v1", views: 40000, publishedAt: daysAgo(12), durationSec: 700 };
+  const r = run(video, channel, uploads(20, 8000));
   assert.equal(r.decision, "outlier");
-  assert.equal(r.cls, "consolidado");
+  assert.equal(r.cls, "nuevo_monetizado");
 });
 
 test("línea base por debajo de 3.000 vistas → descartado", () => {

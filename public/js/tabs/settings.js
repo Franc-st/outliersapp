@@ -233,6 +233,7 @@ const THRESHOLDS = [
   ["minScore", "Outlier: ×mínimo sobre su mediana", ""],
   ["minZ", "Outlier: z robusto mínimo", "Cuántas desviaciones sobre lo normal del canal."],
   ["megaScore", "Mega: ×mínimo", ""],
+  ["consolidatedMinViewsPerSub", "Consolidados: vistas ÷ subs mínimo", "El video debe superar sus suscriptores × esto (1 = más vistas que subs)."],
   ["fallbackRatio", "Sin línea base: vistas ÷ subs mínimo", "Para canales con menos de 10 videos comparables."],
   ["minAgeDays", "Edad mínima del video (días)", ""],
   ["maxAgeDays", "Edad máxima del video (días)", ""],
