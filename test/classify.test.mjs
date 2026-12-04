@@ -221,4 +221,6 @@ test("éxitos sueltos: canal con menos de 10 videos y un video de 20k que supera
   assert.equal(r.cls, "exitos_sueltos");
   const low = run({ ...video, views: 12000 }, channel, uploads(6, 30000));
   assert.equal(low.decision, "reject");
+  const belowMedian = run({ ...video, views: 25000 }, { ...channel, subs: 5000 }, uploads(6, 30000));
+  assert.equal(belowMedian.decision, "reject");
 });

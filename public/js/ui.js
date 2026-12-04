@@ -49,7 +49,7 @@ export const CLASSES = {
   emergente: { label: "Emergente", hint: "Canal sin monetizar (menos de 1.000 subs) con un video de 100.000+ vistas y una línea base de al menos 1.000." },
   nuevo_monetizado: { label: "Nuevo monetizado", hint: "1.000 a 50.000 subs, publicando desde hace 6 meses o menos, y un video 3× o más sobre su media." },
   consolidado_mediano: { label: "Consolidado mediano", hint: "1.000 a 50.000 subs, publicando desde hace más de 6 meses, y un video 3× o más sobre su media que supera sus suscriptores." },
-  exitos_sueltos: { label: "Éxitos sueltos", hint: "Canal de 1.000+ subs con línea base de 1.000 a 3.000 y 3 o más videos de 10× su media (y 20.000+ vistas) en sus últimos 90 videos de los últimos 3 meses; o canal con menos de 10 videos y un video de 20.000+ vistas que supera sus suscriptores." },
+  exitos_sueltos: { label: "Éxitos sueltos", hint: "Canal de 1.000+ subs con línea base de 1.000 a 3.000 y 3 o más videos de 10× su media (y 20.000+ vistas) en sus últimos 90 videos de los últimos 3 meses; o canal con menos de 10 videos y un video de 20.000+ vistas que supera sus suscriptores y su media." },
   consolidado: { label: "Consolidado grande", hint: "Más de 50.000 subs y un video 3× o más sobre su media que supera sus suscriptores." }
 };
 
