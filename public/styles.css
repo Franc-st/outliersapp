@@ -252,6 +252,7 @@ input.narrow { width: 90px; }
 .cls-nuevo_monetizado { color: #80d8ff; border-color: #03a9f4; background: rgba(3,169,244,.12); }
 .cls-consolidado { color: #b9f6ca; border-color: var(--accent-bright); background: rgba(76,175,80,.12); }
 .cls-consolidado_mediano { color: #e1bee7; border-color: #ab47bc; background: rgba(171,71,188,.12); }
+.cls-exitos_sueltos { color: #ffe082; border-color: #fbc02d; background: rgba(251,192,45,.12); }
 .cls-hot { color: #ff8a80; border-color: #ff5252; background: rgba(255,82,82,.12); margin-left: .4rem; }
 .tag.mega { color: #fff; background: #c62828; border-color: #c62828; }
 .tag.approved { color: #e1bee7; border-color: #ab47bc; background: rgba(171,71,188,.14); }

@@ -170,3 +170,55 @@ test("utilidades de texto y duración", () => {
   assert.equal(parseISODuration("PT1H2M3S"), 3723);
   assert.equal(parseISODuration("P1DT1S"), 86401);
 });
+
+// --- Éxitos sueltos --------------------------------------------------------
+
+/** Canal irregular: `n` videos de ~1.300 vistas cada 3 días y `hits` éxitos de 90k entre ellos. */
+function irregular(n, hits, { every = 3 } = {}) {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `b${i}`, views: i % 7 === 3 && i / 7 < hits ? 90000 : 1000 + (i % 5) * 150, publishedAt: daysAgo(8 + i * every), durationSec: 900
+  }));
+}
+
+test("éxitos sueltos: línea base 1.000–3.000 y 3 éxitos recientes contando el encontrado", () => {
+  const channel = { subs: 14000, publishedAt: monthsAgo(7), firstUploadAt: monthsAgo(6.5) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
+  const r = run(video, channel, irregular(30, 2));
+  assert.equal(r.decision, "outlier");
+  assert.equal(r.cls, "exitos_sueltos");
+  assert.equal(r.hits, 3);
+});
+
+test("éxitos sueltos: con solo 2 éxitos se descarta", () => {
+  const channel = { subs: 14000, publishedAt: monthsAgo(24) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
+  const r = run(video, channel, irregular(30, 1));
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /línea base baja .*2 éxitos/);
+});
+
+test("éxitos sueltos: los éxitos de hace más de 90 días no cuentan", () => {
+  const channel = { subs: 14000, publishedAt: monthsAgo(24) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
+  const r = run(video, channel, irregular(30, 2, { every: 30 })); // los éxitos quedan a 98 y 308 días
+  assert.equal(r.decision, "reject");
+});
+
+test("éxitos sueltos: línea base por debajo de 1.000 no entra", () => {
+  const channel = { subs: 5000, publishedAt: monthsAgo(24) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
+  const list = irregular(30, 3).map((u) => (u.views < 5000 ? { ...u, views: 500 } : u));
+  const r = run(video, channel, list);
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /línea base baja \(500/);
+});
+
+test("éxitos sueltos: canal con menos de 10 videos y un video de 20k que supera sus subs", () => {
+  const channel = { subs: 15000, publishedAt: monthsAgo(24) };
+  const video = { id: "v1", views: 40000, publishedAt: daysAgo(12), durationSec: 700 };
+  const r = run(video, channel, uploads(6, 30000));
+  assert.equal(r.decision, "outlier");
+  assert.equal(r.cls, "exitos_sueltos");
+  const low = run({ ...video, views: 12000 }, channel, uploads(6, 30000));
+  assert.equal(low.decision, "reject");
+});
