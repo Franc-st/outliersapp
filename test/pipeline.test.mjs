@@ -26,7 +26,7 @@ const CHANNELS = {
   UC_emerg: { subs: 300, published: iso(150), base: 2000 },        // emergente
   UC_new: { subs: 3000, published: iso(240), base: 4000 },         // nuevo monetizado (empezó a publicar hace ~5 meses)
   UC_low: { subs: 20000, published: iso(2000), base: 1500 },       // línea base por debajo de 3.000 → se descarta
-  UC_page: { subs: 9000, published: iso(100), custom: true }       // 120 videos: el primero hace ~250 días (hay que pasar páginas)
+  UC_page: { subs: 25000, published: iso(100), custom: true }       // 120 videos: el primero hace ~250 días (hay que pasar páginas)
 };
 const VIDEOS = {};
 function addVideo(id, ch, views, daysAgo, dur = "PT10M") {

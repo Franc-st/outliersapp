@@ -53,12 +53,28 @@ test("consolidado mediano con vistas por debajo de sus subs → descartado", () 
   assert.match(r.reason, /suscriptores/);
 });
 
-test("nuevo monetizado no necesita superar sus subs", () => {
-  const channel = { subs: 45000, publishedAt: monthsAgo(4), firstUploadAt: monthsAgo(4) };
-  const video = { id: "v1", views: 40000, publishedAt: daysAgo(12), durationSec: 700 };
+test("nuevo monetizado con su media por debajo de sus subs → descartado", () => {
+  const channel = { subs: 15000, publishedAt: monthsAgo(4), firstUploadAt: monthsAgo(4) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(20, 8000));
-  assert.equal(r.decision, "outlier");
-  assert.equal(r.cls, "nuevo_monetizado");
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /su media/);
+});
+
+test("canal de hasta 20k subs con más de 6 meses no tiene clase", () => {
+  const channel = { subs: 6000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
+  const r = run(video, channel, uploads(30, 8000));
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /más de 6 meses/);
+});
+
+test("canal de 20k a 50k subs con 3 meses o menos no tiene clase", () => {
+  const channel = { subs: 30000, publishedAt: monthsAgo(2), firstUploadAt: monthsAgo(2) };
+  const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
+  const r = run(video, channel, uploads(20, 8000));
+  assert.equal(r.decision, "reject");
+  assert.match(r.reason, /3 meses o menos/);
 });
 
 test("línea base por debajo de 3.000 vistas → descartado", () => {
@@ -106,15 +122,15 @@ test("canal sin monetizar con menos de 100k vistas no entra", () => {
 });
 
 test("nuevo monetizado: primer video hace 4 meses aunque la cuenta es de 2018", () => {
-  const channel = { subs: 8000, publishedAt: monthsAgo(96), firstUploadAt: monthsAgo(4) };
+  const channel = { subs: 6000, publishedAt: monthsAgo(96), firstUploadAt: monthsAgo(4) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(20, 8000));
   assert.equal(r.decision, "outlier");
   assert.equal(r.cls, "nuevo_monetizado");
 });
 
-test("consolidado mediano: 20k subs y publicando desde hace 2 años", () => {
-  const channel = { subs: 20000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
+test("consolidado mediano: 30k subs y publicando desde hace 2 años", () => {
+  const channel = { subs: 30000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(30, 8000));
   assert.equal(r.decision, "outlier");
@@ -122,9 +138,11 @@ test("consolidado mediano: 20k subs y publicando desde hace 2 años", () => {
 });
 
 test("sin fecha de primer video se usa la creación del canal", () => {
-  assert.equal(midClass({ publishedAt: monthsAgo(3) }, T, NOW), "nuevo_monetizado");
-  assert.equal(midClass({ publishedAt: monthsAgo(9) }, T, NOW), "consolidado_mediano");
-  assert.equal(midClass({ publishedAt: monthsAgo(9), firstUploadAt: monthsAgo(5) }, T, NOW), "nuevo_monetizado");
+  assert.equal(midClass({ publishedAt: monthsAgo(3) }, T, NOW, 8000).cls, "nuevo_monetizado");
+  assert.equal(midClass({ publishedAt: monthsAgo(9) }, T, NOW, 8000).cls, undefined);
+  assert.equal(midClass({ publishedAt: monthsAgo(9) }, T, NOW, 30000).cls, "consolidado_mediano");
+  assert.equal(midClass({ publishedAt: monthsAgo(2) }, T, NOW, 30000).cls, undefined);
+  assert.equal(midClass({ publishedAt: monthsAgo(9), firstUploadAt: monthsAgo(5) }, T, NOW, 8000).cls, "nuevo_monetizado");
 });
 
 test("nuevo monetizado con pocos videos usa el respaldo vistas/subs", () => {
