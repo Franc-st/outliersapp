@@ -274,3 +274,9 @@ test("éxitos sueltos: canal con menos de 10 videos y un video de 20k que supera
   const belowMedian = run({ ...video, views: 25000 }, { ...channel, subs: 5000 }, uploads(6, 30000));
   assert.equal(belowMedian.decision, "reject");
 });
+
+test("canales bloqueados: se normalizan como lista de { id, title }", async () => {
+  const { normalizeSettings } = await import("../lib/workspace.js");
+  assert.deepEqual(normalizeSettings({}).blockedChannels, []);
+  assert.deepEqual(normalizeSettings({ blockedChannels: [{ id: "UC1", title: "X" }, null, { title: "sin id" }] }).blockedChannels, [{ id: "UC1", title: "X" }]);
+});

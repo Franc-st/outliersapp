@@ -66,6 +66,11 @@ export const onRequestPost = handle(async (context) => {
       `INSERT INTO watched_channels (workspace_id, channel_id, category_id, cls, added_via, outliers, created_at)
        VALUES (?, ?, ?, '', 'manual', 0, ?) ON CONFLICT(workspace_id, channel_id) DO UPDATE SET active = 1`,
       ws.id, id, String(body.categoryId || ""), nowIso());
+    // Añadirlo a mano lo saca de la lista de bloqueados.
+    if (ws.settings.blockedChannels.some((c) => c.id === id)) {
+      const settings = { ...ws.settings, blockedChannels: ws.settings.blockedChannels.filter((c) => c.id !== id) };
+      await ctx.db.run("UPDATE workspaces SET settings = ? WHERE id = ?", JSON.stringify(settings), ws.id);
+    }
     return json({ ok: true, channel: { id, title: ch.title, subs: ch.subs } });
   } finally {
     await ctx.yt.flush();
