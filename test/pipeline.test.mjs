@@ -21,11 +21,11 @@ const calls = [];
 
 // --- YouTube simulado -------------------------------------------------------
 const CHANNELS = {
-  UC_big: { subs: 100000, published: iso(3000), base: 20000 },     // consolidado con un outlier real
+  UC_big: { subs: 100000, published: iso(3000), base: 20000 },     // grande con un outlier real
   UC_search: { subs: 5000, published: iso(2500), base: 60000 },    // canal "de búsqueda": todo rinde 12× subs
   UC_emerg: { subs: 300, published: iso(150), base: 2000 },        // emergente
-  UC_new: { subs: 3000, published: iso(240), base: 4000 },         // nuevo monetizado (empezó a publicar hace ~5 meses)
-  UC_low: { subs: 20000, published: iso(2000), base: 1500 },       // línea base por debajo de 3.000 → se descarta
+  UC_new: { subs: 3000, published: iso(240), base: 4000 },         // pequeño con etiqueta nuevo (empezó a publicar hace ~5 meses)
+  UC_low: { subs: 20000, published: iso(2000), base: 1500 },       // pequeño con línea base por debajo de 2.000 → se descarta
   UC_page: { subs: 25000, published: iso(100), custom: true }       // 120 videos: el primero hace ~250 días (hay que pasar páginas)
 };
 const VIDEOS = {};
@@ -137,19 +137,21 @@ after(async () => {
 
 const all = async (sql, ...p) => (await env.DB.prepare(sql).bind(...p).all()).results;
 
-test("planifica el día, busca y clasifica en las 3 clases", async () => {
+test("planifica el día, busca y clasifica por tamaño con etiquetas", async () => {
   const log = await tick(env, { workspaceId: "w1" });
   assert.equal(log.errors.length, 0, JSON.stringify(log.errors));
   assert.equal(log.planned.length, 1);
   assert.equal(log.planned[0].searches, 1);
   assert.ok(log.subrequests <= 45, `subpeticiones: ${log.subrequests}`);
 
-  const out = await all("SELECT video_id, cls, basis FROM outliers WHERE workspace_id = 'w1' ORDER BY video_id");
+  const out = await all("SELECT video_id, cls, tags, basis FROM outliers WHERE workspace_id = 'w1' ORDER BY video_id");
   const byId = Object.fromEntries(out.map((o) => [o.video_id, o]));
-  assert.equal(byId.vid_big_outlier?.cls, "consolidado");
+  assert.equal(byId.vid_big_outlier?.cls, "grande");
+  assert.equal(byId.vid_big_outlier?.tags, "");
   assert.equal(byId.vid_big_outlier?.basis, "canal");
   assert.equal(byId.vid_emergent?.cls, "emergente");
-  assert.equal(byId.vid_new_outlier?.cls, "nuevo_monetizado");
+  assert.equal(byId.vid_new_outlier?.cls, "pequeno");
+  assert.equal(byId.vid_new_outlier?.tags, ",nuevo,");
   assert.equal(byId.vid_search_normal, undefined, "canal de búsqueda no es outlier");
   assert.equal(byId.vid_too_recent, undefined, "video de 2 días se descarta");
 
@@ -226,13 +228,15 @@ test("reclasifica lo guardado: re-etiqueta, descarta lo que no llega a la línea
     const left = await all("SELECT COUNT(*) AS n FROM jobs WHERE type = 'reclassify' AND status = 'queued'");
     if (!left[0].n) break;
   }
-  const out = Object.fromEntries((await all("SELECT video_id, cls, discarded, discard_reason FROM outliers WHERE workspace_id = 'w1'")).map((o) => [o.video_id, o]));
-  assert.equal(out.vid_low.discarded, 1, "línea base de 1.500 < 3.000");
+  const out = Object.fromEntries((await all("SELECT video_id, cls, tags, discarded, discard_reason FROM outliers WHERE workspace_id = 'w1'")).map((o) => [o.video_id, o]));
+  assert.equal(out.vid_low.discarded, 1, "línea base de 1.500 < 2.000 (piso de pequeño)");
   assert.match(out.vid_low.discard_reason, /línea base baja/);
-  assert.equal(out.vid_big_outlier.cls, "consolidado");
+  assert.equal(out.vid_big_outlier.cls, "grande");
   assert.equal(out.vid_emergent.cls, "emergente");
-  assert.equal(out.vid_new_outlier.cls, "nuevo_monetizado");
-  assert.equal(out.vid_page.cls, "consolidado_mediano", "su primer video tiene ~250 días aunque el canal se creó hace 100");
+  assert.equal(out.vid_new_outlier.cls, "pequeno");
+  assert.equal(out.vid_new_outlier.tags, ",nuevo,");
+  assert.equal(out.vid_page.cls, "mediano");
+  assert.equal(out.vid_page.tags, "", "su primer video tiene ~250 días aunque el canal se creó hace 100: no es nuevo");
   assert.equal(out.vid_page.discarded, 0);
   const ch = (await all("SELECT first_upload_at FROM channels WHERE id = 'UC_page'"))[0];
   assert.ok(ch.first_upload_at < iso(200), `primer video: ${ch.first_upload_at}`);

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  DEFAULT_THRESHOLDS as T, buildBaselineLists, finalize, isHot, midClass, precheck, scoreAgainst, titleToQuery, tokens, jaccard, parseISODuration
+  DEFAULT_THRESHOLDS as T, buildBaselineLists, baselineFloor, finalize, isHot, precheck, sizeClass, scoreAgainst, titleToQuery, tokens, jaccard, parseISODuration
 } from "../lib/classify.js";
 
 const NOW = Date.parse("2026-12-01T12:00:00Z");
@@ -28,16 +28,17 @@ test("canal de búsqueda: todos sus videos hacen 10× sus subs → no es outlier
   assert.equal(r.decision, "reject");
 });
 
-test("consolidado grande: más de 50k subs y 8× su mediana", () => {
+test("grande: más de 50k subs y 8× su mediana", () => {
   const channel = { subs: 200000, publishedAt: monthsAgo(60) };
   const video = { id: "v1", views: 800000, publishedAt: daysAgo(15), durationSec: 900 };
   const r = run(video, channel, uploads(30, 100000));
   assert.equal(r.decision, "outlier");
-  assert.equal(r.cls, "consolidado");
+  assert.equal(r.cls, "grande");
+  assert.deepEqual(r.tags, []);
   assert.ok(r.score > 7 && r.z > 2.5);
 });
 
-test("consolidado grande con vistas por debajo de sus subs → descartado aunque supere su media", () => {
+test("grande con vistas por debajo de sus subs → descartado aunque supere su media", () => {
   const channel = { subs: 500000, publishedAt: monthsAgo(60) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
   const r = run(video, channel, uploads(30, 20000));
@@ -45,7 +46,7 @@ test("consolidado grande con vistas por debajo de sus subs → descartado aunque
   assert.match(r.reason, /suscriptores/);
 });
 
-test("consolidado mediano con vistas por debajo de sus subs → descartado", () => {
+test("mediano con vistas por debajo de sus subs → descartado", () => {
   const channel = { subs: 45000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
   const video = { id: "v1", views: 40000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(30, 8000));
@@ -53,41 +54,77 @@ test("consolidado mediano con vistas por debajo de sus subs → descartado", () 
   assert.match(r.reason, /suscriptores/);
 });
 
-test("nuevo monetizado con su media por debajo de sus subs → descartado", () => {
+test("la media del canal por debajo de sus subs ya no descarta: pequeño con etiqueta nuevo", () => {
   const channel = { subs: 15000, publishedAt: monthsAgo(4), firstUploadAt: monthsAgo(4) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(20, 8000));
-  assert.equal(r.decision, "reject");
-  assert.match(r.reason, /su media/);
+  assert.equal(r.decision, "outlier");
+  assert.equal(r.cls, "pequeno");
+  assert.deepEqual(r.tags, ["nuevo"]);
 });
 
-test("canal de hasta 20k subs con más de 6 meses no tiene clase", () => {
+test("pequeño con más de 6 meses entra sin etiqueta nuevo", () => {
   const channel = { subs: 6000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(30, 8000));
-  assert.equal(r.decision, "reject");
-  assert.match(r.reason, /más de 6 meses/);
+  assert.equal(r.decision, "outlier");
+  assert.equal(r.cls, "pequeno");
+  assert.deepEqual(r.tags, []);
 });
 
-test("canal de 20k a 50k subs con 3 meses o menos no tiene clase", () => {
+test("mediano nuevo: 30k subs y 2 meses publicando", () => {
   const channel = { subs: 30000, publishedAt: monthsAgo(2), firstUploadAt: monthsAgo(2) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(20, 8000));
-  assert.equal(r.decision, "reject");
-  assert.match(r.reason, /3 meses o menos/);
+  assert.equal(r.decision, "outlier");
+  assert.equal(r.cls, "mediano");
+  assert.deepEqual(r.tags, ["nuevo"]);
 });
 
-test("línea base por debajo de 3.000 vistas → descartado", () => {
-  const channel = { subs: 20000, publishedAt: monthsAgo(40) };
-  const video = { id: "v1", views: 30000, publishedAt: daysAgo(15), durationSec: 900 };
+test("clase por tamaño y pisos escalonados de línea base", () => {
+  assert.equal(sizeClass(999, T), "emergente");
+  assert.equal(sizeClass(1000, T), "pequeno");
+  assert.equal(sizeClass(20000, T), "pequeno");
+  assert.equal(sizeClass(20001, T), "mediano");
+  assert.equal(sizeClass(50001, T), "grande");
+  assert.deepEqual(["emergente", "pequeno", "mediano", "grande"].map((c) => baselineFloor(c, T)), [1000, 2000, 3000, 3000]);
+});
+
+test("pequeño con línea base de 2.500 entra (piso 2.000); mediano con la misma se descarta (piso 3.000)", () => {
+  const video = { id: "v1", views: 40000, publishedAt: daysAgo(15), durationSec: 900 };
+  const small = run(video, { subs: 8000, publishedAt: monthsAgo(40) }, uploads(30, 2500));
+  assert.equal(small.decision, "outlier");
+  assert.equal(small.cls, "pequeno");
+  const mid = run(video, { subs: 25000, publishedAt: monthsAgo(40) }, uploads(30, 2500));
+  assert.equal(mid.decision, "reject");
+  assert.match(mid.reason, /línea base baja/);
+});
+
+test("10× o más entra aunque la z no llegue (canal muy irregular) y se marca mega", () => {
+  // Canal con vistas muy dispersas: la z queda baja, pero el video hace 12× su mediana.
+  const list = Array.from({ length: 30 }, (_, i) => ({ id: `b${i}`, views: [800, 3000, 15000, 60000][i % 4], publishedAt: daysAgo(10 + i * 5), durationSec: 600 }));
+  const channel = { subs: 30000, publishedAt: monthsAgo(40) };
+  const median = [...list.map((u) => u.views)].sort((a, b) => a - b)[15];
+  const video = { id: "v1", views: median * 12, publishedAt: daysAgo(15), durationSec: 900 };
+  const r = run(video, channel, list);
+  assert.equal(r.decision, "outlier");
+  assert.ok(r.z < T.minZ, `z ${r.z}`);
+  assert.equal(r.mega, true);
+});
+
+test("línea base por debajo del piso de su clase → descartado", () => {
+  const channel = { subs: 30000, publishedAt: monthsAgo(40) };
+  const video = { id: "v1", views: 40000, publishedAt: daysAgo(15), durationSec: 900 };
   const r = run(video, channel, uploads(30, 2000));
   assert.equal(r.decision, "reject");
   assert.match(r.reason, /línea base baja/);
 });
 
-test("filtro gratis: menos de 9.000 vistas en canal monetizado se descarta sin pedir línea base", () => {
-  const r = precheck({ id: "v", views: 8000, publishedAt: daysAgo(15), durationSec: 600 }, { subs: 2000, publishedAt: monthsAgo(40) }, T, NOW);
+test("filtro gratis: menos de 3× el piso de su clase se descarta sin pedir línea base", () => {
+  const r = precheck({ id: "v", views: 5900, publishedAt: daysAgo(15), durationSec: 600 }, { subs: 2000, publishedAt: monthsAgo(40) }, T, NOW);
   assert.equal(r.decision, "reject");
+  const mid = precheck({ id: "v", views: 8000, publishedAt: daysAgo(15), durationSec: 600 }, { subs: 25000, publishedAt: monthsAgo(40) }, T, NOW);
+  assert.equal(mid.decision, "reject");
 });
 
 test("video viejo (> 180 días) se descarta", () => {
@@ -121,31 +158,24 @@ test("canal sin monetizar con menos de 100k vistas no entra", () => {
   assert.equal(r.decision, "reject");
 });
 
-test("nuevo monetizado: primer video hace 4 meses aunque la cuenta es de 2018", () => {
+test("etiqueta nuevo: primer video hace 4 meses aunque la cuenta es de 2018", () => {
   const channel = { subs: 6000, publishedAt: monthsAgo(96), firstUploadAt: monthsAgo(4) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(20, 8000));
   assert.equal(r.decision, "outlier");
-  assert.equal(r.cls, "nuevo_monetizado");
+  assert.equal(r.cls, "pequeno");
+  assert.deepEqual(r.tags, ["nuevo"]);
 });
 
-test("consolidado mediano: 30k subs y publicando desde hace 2 años", () => {
+test("mediano: 30k subs y publicando desde hace 2 años", () => {
   const channel = { subs: 30000, publishedAt: monthsAgo(30), firstUploadAt: monthsAgo(24) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(30, 8000));
   assert.equal(r.decision, "outlier");
-  assert.equal(r.cls, "consolidado_mediano");
+  assert.equal(r.cls, "mediano");
 });
 
-test("sin fecha de primer video se usa la creación del canal", () => {
-  assert.equal(midClass({ publishedAt: monthsAgo(3) }, T, NOW, 8000).cls, "nuevo_monetizado");
-  assert.equal(midClass({ publishedAt: monthsAgo(9) }, T, NOW, 8000).cls, undefined);
-  assert.equal(midClass({ publishedAt: monthsAgo(9) }, T, NOW, 30000).cls, "consolidado_mediano");
-  assert.equal(midClass({ publishedAt: monthsAgo(2) }, T, NOW, 30000).cls, undefined);
-  assert.equal(midClass({ publishedAt: monthsAgo(9), firstUploadAt: monthsAgo(5) }, T, NOW, 8000).cls, "nuevo_monetizado");
-});
-
-test("nuevo monetizado con pocos videos usa el respaldo vistas/subs", () => {
+test("pequeño con pocos videos usa el respaldo vistas/subs", () => {
   const channel = { subs: 2000, publishedAt: monthsAgo(4) };
   const video = { id: "v1", views: 20000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(4, 4000));
@@ -198,12 +228,13 @@ function irregular(n, hits, { every = 3 } = {}) {
   }));
 }
 
-test("éxitos sueltos: línea base 1.000–3.000 y 3 éxitos recientes contando el encontrado", () => {
+test("éxitos sueltos: línea base bajo el piso y 3 éxitos recientes contando el encontrado", () => {
   const channel = { subs: 14000, publishedAt: monthsAgo(7), firstUploadAt: monthsAgo(6.5) };
   const video = { id: "v1", views: 90000, publishedAt: daysAgo(15), durationSec: 900 };
   const r = run(video, channel, irregular(30, 2));
   assert.equal(r.decision, "outlier");
-  assert.equal(r.cls, "exitos_sueltos");
+  assert.equal(r.cls, "pequeno");
+  assert.deepEqual(r.tags, ["exitos_sueltos"]);
   assert.equal(r.hits, 3);
 });
 
@@ -236,7 +267,8 @@ test("éxitos sueltos: canal con menos de 10 videos y un video de 20k que supera
   const video = { id: "v1", views: 40000, publishedAt: daysAgo(12), durationSec: 700 };
   const r = run(video, channel, uploads(6, 30000));
   assert.equal(r.decision, "outlier");
-  assert.equal(r.cls, "exitos_sueltos");
+  assert.equal(r.cls, "pequeno");
+  assert.deepEqual(r.tags, ["exitos_sueltos"]);
   const low = run({ ...video, views: 12000 }, channel, uploads(6, 30000));
   assert.equal(low.decision, "reject");
   const belowMedian = run({ ...video, views: 25000 }, { ...channel, subs: 5000 }, uploads(6, 30000));

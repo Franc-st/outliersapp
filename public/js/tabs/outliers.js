@@ -1,6 +1,6 @@
 // Outliers guardados + experimento "fórmula vieja vs nueva".
 import { api, loadCategories } from "../api.js";
-import { CLASSES, busy, categorySelect, clear, clsBadge, compact, downloadCsv, empty, field, h, outlierCard, status, x1 } from "../ui.js";
+import { CLASSES, TAGS, busy, categorySelect, clear, clsBadge, compact, downloadCsv, empty, field, h, outlierCard, status, x1 } from "../ui.js";
 import { related } from "./search.js";
 import { refreshQuota } from "../quota.js";
 
@@ -17,6 +17,7 @@ export async function show() {
   const f = {
     days: h("select", {}, [[1, "Hoy"], [3, "3 días"], [7, "7 días"], [30, "30 días"], [90, "90 días"]].map(([v, l]) => h("option", { value: v, text: l, selected: v === 7 }))),
     cls: h("select", {}, h("option", { value: "", text: "Todas las clases" }), Object.entries(CLASSES).map(([v, c]) => h("option", { value: v, text: c.label }))),
+    tag: h("select", {}, h("option", { value: "", text: "Todas las etiquetas" }), Object.entries(TAGS).map(([v, t]) => h("option", { value: v, text: t.label }))),
     cat: categorySelect(cats),
     via: h("select", {}, [["", "Todas las fuentes"], ["search", "Búsqueda diaria"], ["radar", "Radar"], ["popular", "Populares"], ["manual", "Buscador"], ["related", "Relacionados"]].map(([v, l]) => h("option", { value: v, text: l }))),
     q: h("input", { type: "search", placeholder: "Filtrar por título" }),
@@ -28,7 +29,7 @@ export async function show() {
     h("div", { class: "panel-head" }, h("h2", { text: "Outliers detectados" }),
       h("button", { type: "button", class: "ghost small", text: "Exportar CSV", onclick: exportCsv })),
     h("div", { class: "filters" },
-      field("Periodo", f.days), field("Clase", f.cls), field("Sector", f.cat), field("Fuente", f.via), field("Título", f.q),
+      field("Periodo", f.days), field("Clase", f.cls), field("Etiqueta", f.tag), field("Sector", f.cat), field("Fuente", f.via), field("Título", f.q),
       h("label", { class: "inline-check" }, f.approved, " Solo ≈ aprobado")),
     h("div", { id: "olStatus", class: "status" }),
     h("div", { id: "olList", class: "results" }),
@@ -42,7 +43,7 @@ async function load(f) {
   const st = root.querySelector("#olStatus");
   status(st, "Cargando…", "loading");
   try {
-    const res = await api("outliers", { params: { days: f.days.value, cls: f.cls.value, category: f.cat.value, via: f.via.value, q: f.q.value.trim(), approved: f.approved.checked ? "1" : "", limit: PAGE, offset } });
+    const res = await api("outliers", { params: { days: f.days.value, cls: f.cls.value, tag: f.tag.value, category: f.cat.value, via: f.via.value, q: f.q.value.trim(), approved: f.approved.checked ? "1" : "", limit: PAGE, offset } });
     items.push(...res.outliers);
     offset += PAGE;
     const list = root.querySelector("#olList");
@@ -57,8 +58,8 @@ async function load(f) {
 }
 
 function exportCsv() {
-  downloadCsv("outliers.csv", [["video_id", "titulo", "canal", "subs", "vistas", "clase", "score", "z", "base", "v_por_sub", "sector", "fuente", "query", "dia", "url"],
-    ...items.map((o) => [o.id, o.title, o.channelTitle, o.subs, o.views, o.cls, o.score?.toFixed(2), o.z?.toFixed(2) ?? "", o.basis, o.viewsPerSub?.toFixed(2), o.categoryId, o.via, o.query, o.day, `https://youtu.be/${o.id}`])]);
+  downloadCsv("outliers.csv", [["video_id", "titulo", "canal", "subs", "vistas", "clase", "etiquetas", "score", "z", "base", "v_por_sub", "sector", "fuente", "query", "dia", "url"],
+    ...items.map((o) => [o.id, o.title, o.channelTitle, o.subs, o.views, o.cls, (o.tags || []).join(" "), o.score?.toFixed(2), o.z?.toFixed(2) ?? "", o.basis, o.viewsPerSub?.toFixed(2), o.categoryId, o.via, o.query, o.day, `https://youtu.be/${o.id}`])]);
 }
 
 // ---------------------------------------------------------------------------
@@ -111,7 +112,7 @@ function renderExperiment(out, rows) {
         h("td", { class: "muted small", text: r.new.reason || (r.new.basis === "canal" ? `mediana ${compact(r.new.median)}, z ${r.new.z?.toFixed(1)}` : "") })
       )))
     )),
-    h("button", { type: "button", class: "ghost small", text: "Descargar CSV", onclick: () => downloadCsv("experimento.csv", [["video", "titulo", "canal", "subs", "vistas", "vieja", "ratio_vieja", "nueva", "clase", "score", "z", "motivo"],
+    h("button", { type: "button", class: "ghost small", text: "Descargar CSV", onclick: () => downloadCsv("experimento.csv", [["video", "titulo", "canal", "subs", "vistas", "vieja", "ratio_vieja", "nueva", "clase", "etiquetas", "score", "z", "motivo"],
       ...rows.map((r) => [r.id, r.title, r.channelTitle, r.subs, r.views, r.old.outlier ? "si" : "no", r.old.ratio, r.new.decision, r.new.cls || "", r.new.score?.toFixed?.(2) || "", r.new.z?.toFixed?.(2) || "", r.new.reason || ""])]) })
   );
 }

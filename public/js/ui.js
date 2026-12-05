@@ -46,15 +46,28 @@ export function duration(sec) {
 }
 
 export const CLASSES = {
-  emergente: { label: "Emergente", hint: "Canal sin monetizar (menos de 1.000 subs) con un video de 100.000+ vistas y una línea base de al menos 1.000." },
-  nuevo_monetizado: { label: "Nuevo monetizado", hint: "1.000 a 20.000 subs, 6 meses o menos publicando, media del canal por encima de sus subs y un video 3× o más sobre su media." },
-  consolidado_mediano: { label: "Consolidado mediano", hint: "20.000 a 50.000 subs, más de 3 meses publicando y un video 3× o más sobre su media que supera sus suscriptores." },
-  exitos_sueltos: { label: "Éxitos sueltos", hint: "Canal de 1.000+ subs con línea base de 1.000 a 3.000 y 3 o más videos de 10× su media (y 20.000+ vistas) en sus últimos 90 videos de los últimos 3 meses; o canal con menos de 10 videos y un video de 20.000+ vistas que supera sus suscriptores y su media." },
-  consolidado: { label: "Consolidado grande", hint: "Más de 50.000 subs y un video 3× o más sobre su media que supera sus suscriptores." }
+  emergente: { label: "Emergente", hint: "Menos de 1.000 subs, un video de 100.000+ vistas y línea base de al menos 1.000." },
+  pequeno: { label: "Pequeño", hint: "1.000 a 20.000 subs. Video 3× o más sobre su media (línea base mínima 2.000), constante (z 2,5) o 10×+, y con más vistas que subs." },
+  mediano: { label: "Mediano", hint: "20.000 a 50.000 subs. Video 3× o más sobre su media (línea base mínima 3.000), constante (z 2,5) o 10×+, y con más vistas que subs." },
+  grande: { label: "Grande", hint: "Más de 50.000 subs. Video 3× o más sobre su media (línea base mínima 3.000), constante (z 2,5) o 10×+, y con más vistas que subs." }
 };
+
+export const TAGS = {
+  nuevo: { label: "Nuevo", hint: "El canal empezó a publicar hace 6 meses o menos." },
+  exitos_sueltos: { label: "Éxitos sueltos", hint: "Video típico flojo (línea base de 1.000 hasta el piso de su clase) pero 3 o más videos de 10× su media y 20.000+ vistas en los últimos 90 días; o canal con pocos videos y un video de 20.000+ vistas que supera sus subs y su media." },
+  en_racha: { label: "En racha", hint: "Sus suscriptores están creciendo rápido." }
+};
+
+export function tagBadges(tags) {
+  return (tags || []).map((t) => h("span", { class: `tag tag-${t}`, title: TAGS[t]?.hint || "", text: TAGS[t]?.label || t }));
+}
+
+// Clases de versiones anteriores (ideas guardadas antes del cambio a clases por tamaño)
+const LEGACY = { nuevo_monetizado: "pequeno", consolidado_mediano: "mediano", consolidado: "grande", exitos_sueltos: "pequeno" };
 
 export function clsBadge(cls) {
   if (!cls) return null;
+  cls = LEGACY[cls] || cls;
   return h("span", { class: `cls cls-${cls}`, title: CLASSES[cls]?.hint || "", text: CLASSES[cls]?.label || cls });
 }
 
@@ -100,6 +113,7 @@ export function outlierCard(o, { onRelated } = {}) {
   const body = h("div", { class: "card-body" },
     h("div", { class: "card-tags" },
       clsBadge(o.cls),
+      ...tagBadges(o.tags),
       o.mega ? h("span", { class: "tag mega", text: "MEGA", title: "×10 o más sobre su canal" }) : null,
       o.approved ? h("span", { class: "tag approved", text: "≈ aprobado", title: `Parecido a: ${o.approved.title}` }) : null,
       o.categoryId ? h("span", { class: "tag", text: categoryName(o.categoryId) }) : null
